@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 290">
+ <defs>
+  <g id="tree">
+   <path fill="currentColor" d="M-23-26C-25-45-10-98 0-99S28-41 22-23Q17-2-7-6Q-24-10-23-26"/>
+   <path fill="none" stroke="#317e6a" stroke-width="2.5" stroke-linecap="round" d="M0 2V-73M0-26l-11-12M0-46l10-13"/>
+  </g>
+  <g id="house">
+   <path d="M0 0v-67l30-27 31 27V0" fill="#fff9e5"/>
+   <path d="M61 0v-67h65V0" fill="#f6deb5"/>
+   <path d="M-7-66l34-32h72l34 32H59L29-92 0-66" fill="#388e83"/>
+   <path d="M19 0v-27h20V0" fill="#518e86"/>
+   <path d="M13-55h12v14H13zm22 0h12v14H35zm40 0h12v14H75zm24 0h12v14H99zm-24 28h12v14H75zm24 0h12v14H99z" fill="#90c8b9"/>
+   <circle cy="-72" cx="30" r="6" fill="#f4b36c"/>
+  </g>
+  <g id="grass" fill="none" stroke="#538f6b" stroke-width="2" stroke-linecap="round"><path d="M0 0l-6-9M4-1l3-13m0 14 8-6"/></g>
+  <g id="cloud" fill="#fff" opacity=".8"><path d="M0 0q2-14 19-12c3-28 46-30 50-4q19-3 21 16"/></g>
+ </defs>
+ <circle cx="359" cy="70" r="42" fill="#ffdc95"/>
+ <use href="#cloud" transform="translate(375 84) scale(.75)"/>
+ <use href="#cloud" transform="translate(43 87) scale(.67)"/>
+ <path d="M200 45q9 0 12 8 3-8 12-9m11-17q7 0 10 6 1-6 9-7m-83 35q5 0 8 5 2-6 9-6" stroke="#6aab9c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+ <path d="M0 113Q49 75 148 112T320 118Q413 63 500 114V290H0" fill="#bce6d9"/>
+ <path d="M0 156Q93 80 229 149T500 106V290H0" fill="#8ad3bb"/>
+ <g color="#59b092"><use href="#tree" transform="translate(320 167) scale(.73)"/><use href="#tree" transform="translate(284 177) scale(1.08)"/></g>
+ <use href="#house" transform="translate(303 199) scale(.7)"/>
+ <use href="#house" transform="translate(125 210)"/>
+ <use href="#tree" transform="translate(115 199) scale(1.18)" color="#47a48e"/>
+ <use href="#tree" transform="translate(80 193) scale(.9)" color="#a4cd72"/>
+ <path d="M0 193Q122 157 211 202T500 168V290H0" fill="#acdca5"/>
+ <use href="#tree" transform="translate(417 204) scale(1.25)" color="#50b68b"/>
+ <use href="#tree" transform="translate(455 196) scale(1.62)" color="#2d9780"/>
+ <path d="M500 190Q394 159 291 202T0 207V290H500" fill="#7cc596"/>
+ <path d="M152 195Q-5 236 217 235T268 290H122Q376 246 168 245T143 194" fill="#fff1cb"/>
+ <path d="M0 228Q63 213 148 290H0M500 222Q429 179 339 290H500" fill="#52ac88"/>
+ <use href="#tree" transform="translate(30 247) scale(1.6)" color="#278c78"/>
+ <use href="#tree" transform="translate(64 254) scale(.99)" color="#86c172"/>
+ <use href="#grass" transform="translate(400 273)"/><use href="#grass" transform="translate(69 276)"/><use href="#grass" transform="translate(345 232) scale(.65)"/>
+ <path d="M32 265h3m50 3h3m337-12h3m21 9h3m26-13h3m-96-1h3" stroke="#ffe7a5" stroke-width="5" stroke-linecap="round"/>
+</svg>

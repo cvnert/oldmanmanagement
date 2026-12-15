@@ -1,0 +1,325 @@
+.signIn {
+  --pine: #103e38;
+  --emerald: #087e69;
+  --edge: clamp(44px, 9.7vw, 300px);
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  padding: 44px var(--edge);
+  padding-right: max(var(--edge), 22vw - 230px);
+  background: #e9f7f1;
+  color: var(--pine);
+}
+.scenery {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 44% 33% at 23% 24%,
+      rgba(248, 255, 250, 0.67),
+      transparent
+    ),
+    linear-gradient(180deg, rgba(240, 251, 248, 0.42), transparent 52%),
+    url("/lakeside.png") 24% 70% / cover no-repeat;
+}
+.signIn .brand {
+  position: absolute;
+  top: clamp(28px, 5.6vh, 80px);
+  left: clamp(36px, 5vw, 144px);
+  font-size: clamp(22px, 1.65vw, 36px);
+  color: var(--pine);
+  gap: 0.4em;
+}
+.signIn .brand img {
+  width: 1.63em;
+}
+.signInIntro {
+  position: absolute;
+  left: var(--edge);
+  top: 23%;
+  text-shadow: 0 2px 20px #fff9;
+}
+.signInIntro h1 {
+  font-size: clamp(38px, 4.05vw, 99px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.055em;
+  color: #10493e;
+}
+.services,
+.services span {
+  display: flex;
+  align-items: center;
+}
+.services {
+  margin-top: 1.32em;
+  color: #305d56;
+  font-size: clamp(15px, 1.18vw, 26px);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  gap: 1.15em;
+}
+.services span {
+  gap: 0.46em;
+}
+.services span + span:before {
+  content: "";
+  width: 1px;
+  height: 0.9em;
+  background: #33776c55;
+  margin-right: 0.69em;
+}
+.services svg {
+  width: 1.14em;
+  height: 1.14em;
+  color: var(--emerald);
+}
+.loginCard {
+  width: clamp(400px, 29vw, 460px);
+  flex-shrink: 0;
+  padding: 32px clamp(30px, 2.5vw, 40px) 26px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 22px 72px #24534222,
+    0 4px 18px #1454410a;
+  background: rgba(255, 255, 255, 0.957);
+  backdrop-filter: blur(20px);
+  font-size: clamp(15px, 1vw, 16px);
+}
+.loginCard h2 {
+  color: #163c36;
+  font-size: 1.875em;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  line-height: 1.36;
+  gap: 0.22em;
+}
+.loginCard h2 svg {
+  width: 0.76em;
+  height: 0.76em;
+  margin-top: -0.3em;
+}
+.loginCard > p {
+  margin: 0.4em 0 1.4em;
+  color: #627973;
+  line-height: 1.6;
+}
+.loginCard .ant-form {
+  font-size: inherit;
+}
+.loginCard .ant-form-item {
+  font-size: inherit;
+  margin-bottom: 1.2em;
+}
+.loginCard .ant-form-item-row {
+  row-gap: 0;
+}
+.loginCard .ant-form-item .ant-form-item-label {
+  padding: 0 0 0.6em;
+}
+.loginCard .ant-form-item .ant-form-item-label > label {
+  color: #223f3b;
+  height: auto;
+  font-size: 1em;
+  font-weight: 500;
+}
+.loginCard .ant-input-affix-wrapper {
+  border-radius: 12px;
+  font-size: 1em;
+  min-height: 3.42em;
+  padding: 0.6em 1em;
+  background: #f8faf9;
+  border-color: #dce6e2;
+}
+.loginCard .ant-input-prefix {
+  margin-right: 0.75em;
+  color: #627d78;
+}
+.loginCard .ant-input-prefix svg {
+  height: 1.25em;
+  width: 1.25em;
+}
+.loginCard .ant-input-affix-wrapper:focus-within {
+  border-color: #12a98f;
+  background: #fff;
+  box-shadow: 0 0 0 3px #12957e14;
+}
+.loginCard input.ant-input {
+  font-size: inherit;
+}
+.loginCard input.ant-input::placeholder {
+  color: #8b9f9b;
+}
+.signInOptions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -0.65em 0 1em;
+}
+.signInOptions .ant-checkbox-wrapper,
+.signInOptions .ant-btn {
+  font-size: 0.94em;
+  min-height: 36px;
+  align-items: center;
+}
+.signInOptions .ant-checkbox-wrapper {
+  color: #4b605d;
+}
+.signInOptions .ant-btn {
+  padding-inline: 0;
+}
+.loginCard .ant-alert {
+  margin-bottom: 16px;
+}
+.loginCard .signInSubmit {
+  width: 100%;
+  height: 50px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #078974, #007a65);
+  letter-spacing: 0.13em;
+  box-shadow: 0 7px 17px #007a6524;
+}
+.signInSubmit svg {
+  width: 1.15em;
+  height: 1.15em;
+  margin-left: 0.22em;
+}
+.familyNote {
+  margin-top: 1.6em;
+  padding-top: 1.25em;
+  border-top: 1px solid #e2ebe7;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 0.89em;
+  color: #57706b;
+}
+.familyNote svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+@media (min-aspect-ratio: 2/1) {
+  .scenery {
+    background-position:
+      center,
+      center,
+      25% 48%;
+  }
+  .signInIntro {
+    top: 19%;
+  }
+}
+@media (max-width: 1120px) {
+  .signIn {
+    --edge: 6vw;
+  }
+  .loginCard {
+    width: 392px;
+  }
+}
+@media (min-width: 901px) and (max-height: 735px) {
+  .signIn {
+    padding-block: 24px;
+  }
+  .loginCard {
+    padding-block: 28px;
+    font-size: 15px;
+  }
+  .loginCard > p {
+    margin-bottom: 1.2em;
+  }
+  .familyNote {
+    margin-top: 1.5em;
+    padding-top: 1.2em;
+  }
+}
+@media (max-width: 900px) {
+  .signIn {
+    --scene: clamp(230px, 36dvh, 380px);
+    padding: calc(var(--scene) - 20px) 16px 24px;
+    align-items: flex-start;
+    justify-content: center;
+    background: #f0f7f4;
+  }
+  .scenery {
+    inset: 0 0 auto;
+    height: calc(var(--scene) + 34px);
+    background:
+      linear-gradient(
+        180deg,
+        rgba(246, 255, 250, 0.75) 0%,
+        transparent 50%,
+        transparent 72%,
+        #f0f7f4 100%
+      ),
+      url("/lakeside.png") 19% 65% / cover no-repeat;
+  }
+  .signIn .brand {
+    top: 20px;
+    left: 6vw;
+    font-size: 19px;
+  }
+  .signInIntro {
+    top: 65px;
+    left: 6vw;
+  }
+  .signInIntro h1 {
+    font-size: clamp(26px, 6.3vw, 36px);
+  }
+  .services {
+    display: none;
+  }
+  .loginCard {
+    width: min(100%, 456px);
+    padding: 28px clamp(20px, 6vw, 40px) 24px;
+    border-radius: 23px;
+    box-shadow: 0 14px 44px #1833260d;
+  }
+  .loginCard h2 {
+    font-size: 26px;
+  }
+  .loginCard > p {
+    margin: 0.4em 0 1.35em;
+    font-size: 14px;
+  }
+  .loginCard .ant-form-item {
+    margin-bottom: 16px;
+  }
+  .loginCard .ant-input-affix-wrapper {
+    font-size: 16px;
+    min-height: 48px;
+  }
+  .loginCard .signInSubmit {
+    height: 49px;
+  }
+  .signInOptions {
+    margin-bottom: 14px;
+  }
+  .familyNote {
+    margin-top: 22px;
+    padding-top: 18px;
+    font-size: clamp(11px, 3.35vw, 14px);
+  }
+}
+@media (max-width: 500px) {
+  .scenery {
+    background-size:
+      100% 100%,
+      auto 100%;
+    background-position:
+      0 0,
+      30% 0;
+  }
+}

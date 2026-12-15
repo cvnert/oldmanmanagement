@@ -1,0 +1,297 @@
+import { useEffect, useState } from "react";
+import { Download, Smartphone, UserRound } from "lucide-react";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  DatePicker,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Segmented,
+  Select,
+  Spin,
+} from "antd";
+import dayjs from "dayjs";
+import { kinds, livings, today, localTime } from "../shared";
+import { api } from "./api";
+import { FormModal, TextField } from "./Forms";
+import QRCode from "qrcode";
+
+const required = [{ required: true, message: "请填写此项" }];
+
+function ProfileFields() {
+  return (
+    <>
+      <div className="formPair">
+        <TextField
+          label="姓名"
+          name="name"
+          maxLength={24}
+          placeholder="请输入姓名"
+        />
+        <Form.Item name="sex" label="性别" rules={required}>
+          <Segmented block options={["男", "女"]} />
+        </Form.Item>
+        <Form.Item name="age" label="年龄" rules={required}>
+          <InputNumber
+            name="age"
+            min={1}
+            max={125}
+            precision={0}
+            placeholder="周岁"
+          />
+        </Form.Item>
+        <TextField
+          label="所属小区"
+          name="area"
+          maxLength={24}
+          placeholder="如松柏花园"
+        />
+        <Form.Item label="建档日期" name="registered" rules={required}>
+          <DatePicker maxDate={dayjs(today())} />
+        </Form.Item>
+        <Form.Item label="居住情况" name="living" rules={required}>
+          <Select options={livings.map((value) => ({ value, label: value }))} />
+        </Form.Item>
+        <TextField
+          label="紧急联系人"
+          optional
+          name="contact"
+          maxLength={40}
+          placeholder="姓名及关系"
+        />
+        <TextField
+          label="联系电话"
+          optional
+          name="phone"
+          type="tel"
+          maxLength={24}
+          placeholder="选填"
+        />
+      </div>
+    </>
+  );
+}
+
+function EntryFields({ entry, all, people, author, owner, defaultType }) {
+  const type = Form.useWatch("kind") || defaultType;
+  const example = {
+    问诊: "社区健康问诊",
+    走访: "上门走访",
+    评定: "日常生活能力评定",
+    治疗: "下肢康复训练",
+  };
+  return (
+    <>
+      {all && !entry ? (
+        <Form.Item label="长者" name="resident" rules={required}>
+          <Select
+            showSearch={{ optionFilterProp: "label" }}
+            placeholder="选择或搜索长者"
+            options={people.map((p) => ({
+              value: p.id,
+              label: p.name + " · " + p.area,
+            }))}
+          />
+        </Form.Item>
+      ) : (
+        <div className="recordOwner">
+          <UserRound size={17} />
+          {owner.name} · {owner.area}
+        </div>
+      )}
+      <Form.Item name="kind">
+        <Segmented options={kinds} block />
+      </Form.Item>
+      <TextField
+        name="title"
+        label={type + "项目"}
+        maxLength={60}
+        placeholder={"如" + example[type]}
+      />
+      <div className="formPair">
+        <Form.Item name="at" label="记录时间" rules={required}>
+          <DatePicker
+            showTime={{ format: "HH:mm" }}
+            format="YYYY-MM-DD HH:mm"
+            maxDate={dayjs(today())}
+          />
+        </Form.Item>
+        <Form.Item label="记录人">
+          <Input value={entry?.author || author} readOnly />
+        </Form.Item>
+      </div>
+      <Form.Item
+        name="body"
+        label={type + "内容"}
+        rules={[
+          { required: true, whitespace: true, message: "请填写记录内容" },
+        ]}
+      >
+        <Input.TextArea
+          name="body"
+          showCount
+          rows={4}
+          maxLength={3000}
+          placeholder={
+            type === "评定"
+              ? "请填写评定结果、分数及变化情况"
+              : "请填写" + type + "过程及相关情况"
+          }
+        />
+      </Form.Item>
+      <Form.Item name="visible" valuePropName="checked">
+        <Checkbox name="visible">家属可见</Checkbox>
+      </Form.Item>
+    </>
+  );
+}
+function Share({ p, done }) {
+  const [share, setShare] = useState();
+  const [error, setError] = useState();
+
+  const path = "share/" + p.id;
+  useEffect(() => {
+    api(path, "POST", {})
+      .then(async (info) => {
+        const qr = await QRCode.toDataURL(info.url, { width: 640, margin: 4 });
+        setShare({ ...info, qr });
+      })
+      .catch((e) => setError(e.message));
+  }, [path]);
+  async function revoke() {
+    try {
+      await api(path, "DELETE", {});
+      done("二维码已停用");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  return (
+    <div className="qr">
+      <h3>
+        {p.name} · {p.area}
+      </h3>
+      {share ? (
+        <>
+          <img src={share.qr} width={238} alt={p.name + "的家属二维码"} />
+          <strong>
+            {share.localOnly
+              ? "未检测到局域网，请先连接网络"
+              : share.url.startsWith("https://")
+                ? "请家属使用手机扫码查看"
+                : "手机连接同一局域网后扫码查看"}
+          </strong>
+          <p>
+            持码人可查看长者基本信息、居住小区、居住情况、建档日期、紧急联系人、完整联系电话及已共享记录。
+            <br />
+            请仅交给授权家属，勿公开张贴或转发。
+          </p>
+          <div className="row">
+            <Button
+              icon={<Smartphone size={16} />}
+              href={share.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              预览家属页
+            </Button>
+            <Button
+              type="primary"
+              icon={<Download size={16} />}
+              download={p.name + "-家属二维码.png"}
+              href={share.qr}
+            >
+              保存二维码
+            </Button>
+          </div>
+          <Popconfirm
+            title="确定停用此二维码？"
+            description="原码将立即失效"
+            okText="确定停用"
+            onConfirm={revoke}
+            okButtonProps={{ danger: true }}
+          >
+            <Button type="text" danger>
+              停用此二维码
+            </Button>
+          </Popconfirm>
+        </>
+      ) : (
+        !error && <Spin />
+      )}
+      {error && <Alert type="error" title={error} />}
+    </div>
+  );
+}
+
+export default function Dialog({
+  title,
+  p,
+  entry,
+  kind,
+  author,
+  people,
+  all,
+  close,
+  done,
+}) {
+  const editing = title.startsWith("编辑");
+  const record = title.endsWith("记录");
+  const owner = entry ? people.find((x) => x.id === entry.resident) : p;
+  const defaultType = entry?.kind || kind || "走访";
+  if (title === "家属二维码")
+    return (
+      <Modal
+        open
+        centered
+        title={title}
+        width={430}
+        onCancel={close}
+        footer={null}
+      >
+        <Share p={p} done={done} />
+      </Modal>
+    );
+  const initialValues = record
+    ? {
+        ...entry,
+        kind: defaultType,
+        at: dayjs(entry?.at || localTime()),
+        visible: entry ? entry.visible : true,
+      }
+    : editing
+      ? { ...p, registered: dayjs(p.registered) }
+      : { sex: "男", living: livings[0], registered: dayjs(today()) };
+  async function save(values) {
+    const path = record ? "entries" : "people";
+    const body = record
+      ? {
+          ...values,
+          at: values.at.format("YYYY-MM-DDTHH:mm"),
+          resident: values.resident || owner.id,
+        }
+      : { ...values, registered: values.registered.format("YYYY-MM-DD") };
+    const result = await api(
+      path + (editing ? "/" + (entry?.id || p.id) : ""),
+      editing ? "PUT" : "POST",
+      body,
+    );
+    await done(record ? "已保存记录" : "已保存档案", result.id);
+  }
+  return (
+    <FormModal
+      {...{ title, close, save, initialValues }}
+      okText={record ? "保存记录" : "保存档案"}
+    >
+      {record ? (
+        <EntryFields {...{ entry, all, people, author, owner, defaultType }} />
+      ) : (
+        <ProfileFields />
+      )}
+    </FormModal>
+  );
+}
