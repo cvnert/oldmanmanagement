@@ -16,7 +16,7 @@ import "./login.css";
 
 const Plan = React.lazy(() => import("../plan/Plan"));
 const roles = {
-  caregiver: "护工",
+  caregiver: "工作人员",
   root: "超级管理员",
   admin: "社区管理员",
   staff: "工作人员",
@@ -233,9 +233,9 @@ export function Portal({ Staff, Brand }) {
   const site = sites.find((s) => s.id === Number(sessionStorage.community));
   const admin = ["root", "admin"].includes(site?.role);
   const worker = site?.role === "caregiver";
-  const current = worker ? "护工工作台" : page;
+  const current = worker ? "工作人员工作台" : page;
   const tabs = worker
-    ? [["护工工作台", CalendarClock]]
+    ? [["工作人员工作台", CalendarClock]]
     : [
         ["长者档案", Users],
         ["服务记录", ClipboardList],

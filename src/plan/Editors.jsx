@@ -39,7 +39,7 @@ function Booking({ data, row, request }) {
     let stale = false;
     setAvailable([]);
     if (!service || !starts) return;
-    setHint("正在查询空闲护工…");
+    setHint("正在查询空闲工作人员…");
     const t = setTimeout(
       () =>
         request("available", { service, starts, id: row.id })
@@ -52,7 +52,7 @@ function Booking({ data, row, request }) {
                 "worker",
                 list.length === 1 ? list[0].id : undefined,
               );
-            setHint(list.length ? "" : "该时段暂无可预约护工，请更换时间");
+            setHint(list.length ? "" : "该时段暂无可预约工作人员，请更换时间");
           })
           .catch((e) => {
             if (!stale) setHint(e.message);
@@ -82,8 +82,8 @@ function Booking({ data, row, request }) {
       />
       <Choice
         name="worker"
-        label="空闲护工"
-        placeholder={hint || "选择护工"}
+        label="空闲工作人员"
+        placeholder={hint || "选择工作人员"}
         disabled={!available.length}
         list={available}
       />
@@ -179,7 +179,7 @@ function Worker({ data }) {
       <Alert
         type="info"
         showIcon
-        title="保存后该账号在本社区切换为护工工作台，仅可查看负责的长者及当前预约对象。"
+        title="保存后该账号在本社区将使用工作人员工作台，仅可查看负责的长者及当前预约对象。"
       />
       <Choice
         name="services"

@@ -14,7 +14,7 @@ export async function planning(browser, page, phone) {
   const account = await post("accounts", {
     username,
     password,
-    name: "护工小周",
+    name: "工作人员小周",
     enabled: true,
     grants: { [site]: "staff" },
   });
@@ -32,7 +32,7 @@ export async function planning(browser, page, phone) {
     await p.keyboard.press("Escape");
   };
   await click(page, "提醒预约");
-  await click(page, "服务与护工");
+  await click(page, "服务与工作人员");
   await click(page, "新增服务");
   await page.locator('input[name="name"]').fill("生活陪护");
   await click(page, "保存");
@@ -40,7 +40,7 @@ export async function planning(browser, page, phone) {
   await page
     .locator(".planItem")
     .filter({ hasText: username })
-    .getByText("设为护工")
+    .getByRole("button", { name: "启用排班", exact: true })
     .click();
   await select(page, "可提供的服务", "生活陪护");
   await select(page, "负责的长者", "测试长者");
@@ -57,7 +57,7 @@ export async function planning(browser, page, phone) {
   const starts =
     localTime(new Date(Date.now() + 86400000)).slice(0, 10) + "T09:30";
   await phone.locator('[name="starts"]').fill(starts);
-  await phone.getByText("护工小周", { exact: true }).first().waitFor();
+  await phone.getByText("工作人员小周", { exact: true }).first().waitFor();
   await phone.locator('[name="address"]').fill("松柏花园");
   await click(phone, "确认预约");
   await saved(phone);
@@ -71,7 +71,7 @@ export async function planning(browser, page, phone) {
   await caregiver.locator('[name="username"]').fill(username);
   await caregiver.locator('[name="password"]').fill(password);
   await click(caregiver, "登录");
-  await caregiver.getByText("护工小周的工作台").waitFor();
+  await caregiver.getByText("工作人员小周的工作台").waitFor();
   await click(caregiver, "预约");
   await caregiver.getByText("待服务").waitFor();
   assert.equal(

@@ -164,7 +164,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
     "提醒",
     "历史",
     ...(worker ? ["长者"] : []),
-    ...(admin ? ["服务与护工"] : []),
+    ...(admin ? ["服务与工作人员"] : []),
   ];
   function event(e) {
     const ready = due(e);
@@ -264,7 +264,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
           </Tag>
         </h3>
         <p>
-          {v.person} · 护工 {v.caregiver} · {v.address}
+          {v.person} · 工作人员 {v.caregiver} · {v.address}
         </p>
         {v.note && <p>{v.note}</p>}
         {v.history && (
@@ -342,7 +342,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
             </button>
           ))}
         </div>
-        {!family && tab !== "服务与护工" && (
+        {!family && tab !== "服务与工作人员" && (
           <Select
             allowClear
             showSearch={{ optionFilterProp: "label" }}
@@ -503,7 +503,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
             ),
             "请联系管理员分配长者",
           )}
-        {tab === "服务与护工" && admin && (
+        {tab === "服务与工作人员" && admin && (
           <>
             <div className="planLine">
               <h3>服务项目</h3>
@@ -533,7 +533,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
               ),
               "先创建社区服务项目",
             )}
-            <h3 className="planSub">护工与排班</h3>
+            <h3 className="planSub">工作人员与排班</h3>
             {list(
               data.workers,
               (w) => (
@@ -544,7 +544,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
                     <>
                       {w.config && (
                         <Popconfirm
-                          title="恢复为普通工作人员？"
+                          title="取消排班并恢复普通工作人员权限？"
                           description="请先处理未完成预约。恢复后该账号可以管理本社区全部长者档案。"
                           onConfirm={() =>
                             save({ action: "unassign", worker: w.id }).catch(
@@ -552,15 +552,15 @@ export default function Plan({ admin, worker, user, token, onLock }) {
                             )
                           }
                         >
-                          <Button>恢复工作人员</Button>
+                          <Button>取消排班</Button>
                         </Popconfirm>
                       )}
                       <Button
                         onClick={() =>
-                          open("worker", w.name + " · 护工设置", w)
+                          open("worker", w.name + " · 工作人员设置", w)
                         }
                       >
-                        {w.config ? "配置排班" : "设为护工"}
+                        {w.config ? "配置排班" : "启用排班"}
                       </Button>
                     </>
                   }
@@ -570,7 +570,7 @@ export default function Plan({ admin, worker, user, token, onLock }) {
                   </h3>
                   <p>
                     {!w.config
-                      ? "工作人员"
+                      ? "未启用排班"
                       : w.config.enabled
                         ? "接单中 · " + w.config.services.length + " 项服务"
                         : "暂停接单"}

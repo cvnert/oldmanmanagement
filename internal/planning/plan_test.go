@@ -36,7 +36,7 @@ func TestPlan(t *testing.T) {
 	s := Scope{DB: tx, Admin: true, Owner: "account:1", Actor: "管理员"}
 	var worker int
 	check(tx.QueryRow(ctx, "INSERT INTO community.sites(name) VALUES('预约测试') RETURNING id").Scan(&s.Site))
-	check(tx.QueryRow(ctx, "INSERT INTO community.accounts(name,username,password_hash) VALUES('护工','worker-test','-') RETURNING id").Scan(&worker))
+	check(tx.QueryRow(ctx, "INSERT INTO community.accounts(name,username,password_hash) VALUES('工作人员','worker-test','-') RETURNING id").Scan(&worker))
 	_, err = tx.Exec(ctx, "INSERT INTO community.memberships VALUES($1,$2,'staff')", worker, s.Site)
 	check(err)
 	var instant time.Time
@@ -51,7 +51,7 @@ func TestPlan(t *testing.T) {
 	c := Command{Action: "book", Service: service, Resident: p, Worker: worker, Starts: now.AddDate(0, 0, 1).Format(time.DateOnly) + "T09:00", Address: "南苑"}
 	rows, err := s.Available(ctx, c)
 	check(err)
-	if !strings.Contains(string(rows), "护工") {
+	if !strings.Contains(string(rows), "工作人员") {
 		t.Fatal(string(rows))
 	}
 	id := apply(c)
