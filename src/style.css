@@ -1058,3 +1058,10 @@ article + article .note {
     padding-inline: 10px;
   }
 }
+.pairControls{display:flex; gap:8px;margin:16px 0 8px}
+.deviceCode{font:700 19px monospace;letter-spacing:2px;color:var(--green)}
+@media(max-width:550px){.bar nav button svg{display:none}}
+.kind4 {
+  --tint: #e5f6f1;
+  --tone: #087963;
+}

@@ -57,6 +57,13 @@ function ProfileFields() {
           <Select options={livings.map((value) => ({ value, label: value }))} />
         </Form.Item>
         <TextField
+          label="出生日期（自动提醒生日）"
+          name="birthday"
+          type="date"
+          max={today()}
+          optional
+        />
+        <TextField
           label="紧急联系人"
           optional
           name="contact"
@@ -81,6 +88,7 @@ function EntryFields({ entry, all, people, author, owner, defaultType }) {
   const example = {
     问诊: "社区健康问诊",
     走访: "上门走访",
+    预约: "预约服务",
     评定: "日常生活能力评定",
     治疗: "下肢康复训练",
   };
@@ -153,6 +161,24 @@ function Share({ p, done }) {
   const [share, setShare] = useState();
   const [error, setError] = useState();
 
+  const [label, setLabel] = useState("");
+  const [code, setCode] = useState("");
+  async function authorize(id) {
+    try {
+      const result = await api("devices", "POST", {
+        resident: p.id,
+        label,
+        id,
+      });
+      setCode(result.code || "");
+      setLabel("");
+      setError("");
+      const fresh = await api(path, "POST", {});
+      setShare((prev) => ({ ...prev, devices: fresh.devices }));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   const path = "share/" + p.id;
   useEffect(() => {
     api(path, "POST", {})
@@ -186,9 +212,7 @@ function Share({ p, done }) {
                 : "手机连接同一局域网后扫码查看"}
           </strong>
           <p>
-            持码人可查看长者基本信息、居住小区、居住情况、建档日期、紧急联系人、完整联系电话及已共享记录。
-            <br />
-            请仅交给授权家属，勿公开张贴或转发。
+            首次扫码需另外验证授权码。请核实使用人身份后单独交付，每台设备使用一个码。
           </p>
           <div className="row">
             <Button
@@ -208,9 +232,39 @@ function Share({ p, done }) {
               保存二维码
             </Button>
           </div>
+          <div className="pairControls">
+            <Input
+              aria-label="设备使用人"
+              placeholder="使用人，如本人、女儿小李"
+              maxLength={32}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+            <Button disabled={!label.trim()} onClick={() => authorize()}>
+              生成授权码
+            </Button>
+          </div>
+          {code && (
+            <p>
+              15 分钟内有效 · <b className="deviceCode">{code}</b>
+            </p>
+          )}
+          {share.devices.map((d) => (
+            <div className="between" key={d.id}>
+              {d.label} · {d.paired ? "已绑定" : "待验证"}
+              <Popconfirm
+                title="撤销此设备授权？"
+                onConfirm={() => authorize(d.id)}
+              >
+                <Button type="link" danger>
+                  撤销
+                </Button>
+              </Popconfirm>
+            </div>
+          ))}
           <Popconfirm
             title="确定停用此二维码？"
-            description="原码将立即失效"
+            description="原码和所有设备授权将立即失效"
             okText="确定停用"
             onConfirm={revoke}
             okButtonProps={{ danger: true }}

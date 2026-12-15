@@ -66,7 +66,7 @@ func (s server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s server) me(w http.ResponseWriter, r *http.Request) {
 	var sites json.RawMessage
-	err := s.db.QueryRow(r.Context(), `SELECT coalesce(json_agg(json_build_object('id',s.id,'name',s.name,'role',CASE WHEN $2 THEN 'root' ELSE m.role END) ORDER BY s.id),'[]')
+	err := s.db.QueryRow(r.Context(), `SELECT coalesce(json_agg(json_build_object('id',s.id,'name',s.name,'role',CASE WHEN $2 THEN 'root' WHEN m.role='staff' AND EXISTS(SELECT FROM community.caregivers c WHERE c.site=m.site AND c.account=m.account) THEN 'caregiver' ELSE m.role END) ORDER BY s.id),'[]')
  FROM community.sites s LEFT JOIN community.memberships m ON m.site=s.id AND m.account=$1 WHERE $2 OR m.account IS NOT NULL`, s.user.ID, s.user.Root).Scan(&sites)
 	if err != nil {
 		dbError(w, err)
@@ -110,7 +110,7 @@ func (s server) protect(required, action string, fn handler) http.HandlerFunc {
 		u := &app.user
 		u.Site, _ = strconv.Atoi(r.Header.Get("X-Community"))
 		err = app.db.QueryRow(ctx, `SELECT a.id,a.username,a.name,a.root,
-   coalesce((SELECT CASE WHEN a.root THEN 'root' ELSE m.role END FROM community.sites s
+   coalesce((SELECT CASE WHEN a.root THEN 'root' WHEN m.role='staff' AND EXISTS(SELECT FROM community.caregivers c WHERE c.site=m.site AND c.account=m.account) THEN 'caregiver' ELSE m.role END FROM community.sites s
    LEFT JOIN community.memberships m ON m.site=s.id AND m.account=a.id WHERE s.id=$2),'')
    FROM community.sessions t JOIN community.accounts a ON t.account=a.id
    WHERE t.digest=$1 AND t.expires>now() AND a.enabled`, digest(c.Value), u.Site).Scan(&u.ID, &u.Username, &u.Name, &u.Root, &u.Role)

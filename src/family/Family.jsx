@@ -1,48 +1,103 @@
 import React, { useEffect, useState } from "react";
+import { Alert, Button, Input } from "antd";
 import { api } from "../shared/api";
 import Brand from "../shared/Brand";
 import Loading from "../shared/Loading";
 import Profile from "../care/Profile";
 import Records from "../care/Records";
+import Plan from "../plan/Plan";
 
 export default function Family() {
+  const [token, setToken] = useState(location.hash.slice(1));
+  useEffect(() => {
+    document.title = "我的照护 · 安颐照护";
+    const change = () => setToken(location.hash.slice(1));
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  return <Device key={token} token={token} />;
+}
+
+function Device({ token }) {
   const [data, setData] = useState();
-  const [error, setError] = useState();
-  const sequence = React.useRef(0);
-  async function load() {
-    const id = ++sequence.current;
-    setError("");
+  const [error, setError] = useState("");
+  const [locked, setLocked] = useState(false);
+  const [code, setCode] = useState("");
+  const seq = React.useRef(0);
+  function lock(e) {
     setData(null);
+    setLocked(e.status === 401);
+    setError(e.message);
+  }
+  async function load() {
+    const n = ++seq.current;
     try {
-      const result = await api("family", "POST", {
-        token: location.hash.slice(1),
-      });
-      if (sequence.current === id) setData(result);
+      const next = await api("family", "POST", { token });
+      if (n === seq.current) {
+        setData(next);
+        setLocked(false);
+        setError("");
+      }
     } catch (e) {
-      if (sequence.current === id) setError(e.message);
+      if (n === seq.current) lock(e);
+    }
+  }
+  async function verify(e) {
+    e.preventDefault();
+    try {
+      await api("family", "POST", { token, code });
+      setCode("");
+      await load();
+    } catch (e) {
+      lock(e);
     }
   }
   useEffect(() => {
-    document.title = "家属查看 · 安颐照护";
     load();
-    window.addEventListener("hashchange", load);
     window.addEventListener("focus", load);
-    return () => {
-      window.removeEventListener("hashchange", load);
-      window.removeEventListener("focus", load);
-    };
+    return () => window.removeEventListener("focus", load);
   }, []);
+  if (locked)
+    return (
+      <main className="family">
+        <Brand />
+        <form className="pairing" onSubmit={verify}>
+          <h1>首次使用，验证设备</h1>
+          <p>
+            请向工作人员索取一次性授权码。验证后，本设备可直接扫码使用，请勿在公共设备上绑定。
+          </p>
+          <Input
+            size="large"
+            aria-label="授权码"
+            placeholder="输入 12 位授权码"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          {error && error !== "请先验证设备" && (
+            <Alert type="warning" title={error} />
+          )}
+          <Button
+            size="large"
+            type="primary"
+            htmlType="submit"
+            disabled={!code.trim()}
+          >
+            验证并进入
+          </Button>
+        </form>
+      </main>
+    );
   if (!data) return <Loading error={error} />;
-  const { person: p, entries } = data;
   return (
     <main className="family">
       <div className="between">
         <Brand />
         {data.community}
       </div>
-      <Profile p={p} />
-      <Records entries={entries} family refresh={load} />
-      <footer>仅供家属查看，请勿转发二维码或链接</footer>
+      <Plan token={token} onLock={lock} />
+      <Profile p={data.person} />
+      <Records entries={data.entries} family refresh={load} />
+      <footer>仅限本人和授权家属使用，请勿转发二维码或授权码</footer>
     </main>
   );
 }

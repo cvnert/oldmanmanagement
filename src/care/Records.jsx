@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, Pencil, UserRound, Stethoscope, ClipboardCheck, Activity, HandHeart, Eye, EyeOff, ChevronRight, RefreshCw } from "lucide-react";
+import { CalendarCheck, Plus, Pencil, UserRound, Stethoscope, ClipboardCheck, Activity, HandHeart, Eye, EyeOff, ChevronRight, RefreshCw } from "lucide-react";
 import { Button, Tabs, Empty, Tooltip } from "antd";
 import { today, localTime, kinds } from "../shared/care";
 import dayjs from "dayjs";
@@ -11,6 +11,7 @@ const icons = {
   评定: ClipboardCheck,
   治疗: Activity,
   走访: HandHeart,
+  预约: CalendarCheck,
 };
 function dateLabel(at) {
   const day = at.slice(0, 10);

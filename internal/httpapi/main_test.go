@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -60,7 +61,15 @@ func TestCommunityFlow(t *testing.T) {
 	}
 	test := httptest.NewUnstartedServer(nil)
 	base := "http://" + test.Listener.Addr().String()
-	test.Config.Handler = http.Handler(server{db: tx, origin: base}.routes())
+	// The browser may poll while another page submits. A single test transaction
+	// must not be used by concurrent pgx operations.
+	handler := server{db: tx, origin: base}.routes()
+	var mu sync.Mutex
+	test.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		handler.ServeHTTP(w, r)
+	})
 	test.Start()
 	defer test.Close()
 	out, err := exec.Command("node", "tests/community.mjs", base).CombinedOutput()

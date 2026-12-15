@@ -36,6 +36,10 @@ func (s server) routes() http.Handler {
 		}
 		w.WriteHeader(204)
 	})
+	mux.HandleFunc("GET /api/plan", s.protect("plan", "", server.board))
+	mux.HandleFunc("POST /api/plan", s.protect("plan", "照护安排", server.changePlan))
+	mux.HandleFunc("POST /api/available", s.protect("plan", "", server.available))
+	mux.HandleFunc("POST /api/devices", s.protect("staff", "设备授权", server.devices))
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.protect("user", "", server.me))

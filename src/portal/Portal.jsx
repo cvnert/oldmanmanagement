@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   Users,
   ClipboardList,
+  CalendarClock,
   Settings,
   Building2,
   ChevronDown,
@@ -13,7 +14,13 @@ import { api } from "../shared/api";
 import "./portal.css";
 import "./login.css";
 
-const roles = { root: "超级管理员", admin: "社区管理员", staff: "工作人员" };
+const Plan = React.lazy(() => import("../plan/Plan"));
+const roles = {
+  caregiver: "护工",
+  root: "超级管理员",
+  admin: "社区管理员",
+  staff: "工作人员",
+};
 import {
   Alert,
   Button,
@@ -224,12 +231,17 @@ export function Portal({ Staff, Brand }) {
   if (!session) return <Login Brand={Brand} refresh={refresh} />;
   const { user, sites } = session;
   const site = sites.find((s) => s.id === Number(sessionStorage.community));
-  const admin = site && site.role !== "staff";
-  const tabs = [
-    ["长者档案", Users],
-    ["服务记录", ClipboardList],
-    ...(admin ? [["系统管理", Settings]] : []),
-  ];
+  const admin = ["root", "admin"].includes(site?.role);
+  const worker = site?.role === "caregiver";
+  const current = worker ? "护工工作台" : page;
+  const tabs = worker
+    ? [["护工工作台", CalendarClock]]
+    : [
+        ["长者档案", Users],
+        ["服务记录", ClipboardList],
+        ["提醒预约", CalendarClock],
+        ...(admin ? [["系统管理", Settings]] : []),
+      ];
   const logout = async () => {
     try {
       await api("logout", "POST", {});
@@ -248,7 +260,7 @@ export function Portal({ Staff, Brand }) {
               {tabs.map(([t, Icon]) => (
                 <button
                   key={t}
-                  aria-pressed={page === t}
+                  aria-pressed={current === t}
                   onClick={() => navigate(t)}
                 >
                   <Icon />
@@ -332,7 +344,9 @@ export function Portal({ Staff, Brand }) {
         <React.Fragment
           key={user.id + "-" + site.id + "-" + site.role + "-" + page}
         >
-          {page === "系统管理" && admin ? (
+          {worker || page === "提醒预约" ? (
+            <Plan admin={admin} worker={worker} user={user} />
+          ) : page === "系统管理" && admin ? (
             <React.Suspense
               fallback={
                 <div className="empty">

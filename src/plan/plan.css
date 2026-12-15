@@ -1,0 +1,258 @@
+.plan {
+  margin: 24px auto 40px;
+  max-width: 1120px;
+  color: var(--ink);
+}
+.planHero,
+.planStrip,
+.planLine,
+.planActions,
+.planTabs,
+.clockField {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.planHero,
+.planStrip {
+  justify-content: space-between;
+}
+.planHero {
+  padding: 26px 30px;
+  border-radius: 20px;
+  background: linear-gradient(110deg, #d9f5eb, #effaf3);
+  border: 1px solid #d3ebe4;
+  color: #164f47;
+}
+.planHero h2 {
+  font-size: 26px;
+  margin: 5px 0;
+}
+.planHero small,
+.planItem small {
+  font-size: 14px;
+  color: #396961;
+  font-weight: 500;
+}
+.planHero p,
+.planBody p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.planStrip {
+  margin: 20px 0 12px;
+}
+.planTabs {
+  gap: 6px;
+}
+.planTabs button {
+  position: relative;
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-weight: 600;
+  color: #586f75;
+  font-size: 16px;
+}
+.planTabs button[aria-pressed="true"] {
+  background: #126d60;
+  color: white;
+}
+.planTabs i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f18647;
+  position: absolute;
+  top: 5px;
+  right: 4px;
+}
+.planStrip .ant-select {
+  width: 210px;
+}
+.planPanel,
+.pairing {
+  background: white;
+  border: 1px solid #e1ebea;
+  padding: 24px;
+  border-radius: 18px;
+  box-shadow: 0 6px 20px #0b473609;
+}
+.planPanel .ant-empty {
+  margin-block: 16px;
+}
+.planItem {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.planItem:last-child {
+  border: 0;
+}
+.planItem.highlight {
+  padding: 18px;
+  border: 1px solid #ebdbb9;
+  background: #fffaed;
+  border-radius: 14px;
+  margin-bottom: 8px;
+}
+.planIcon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: #e3f6ef;
+  color: #087963;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.highlight .planIcon {
+  background: #ffeacc;
+  color: #a55c12;
+}
+.planBody {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.planBody h3 {
+  font-size: 18px;
+  margin: 3px 0;
+}
+.planBody details,
+.planBody p,
+.planTip {
+  color: #51686d;
+  line-height: 1.7;
+}
+.planBody summary {
+  cursor: pointer;
+  color: var(--green);
+}
+.planActions {
+  gap: 8px;
+}
+.planSub {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.planLine h3 {
+  margin-right: auto;
+}
+.planLine input {
+  max-width: 176px;
+}
+.clockField .ant-form-item {
+  flex: 1;
+}
+.clockField button {
+  margin-top: 8px;
+}
+.pairing {
+  display: grid;
+  gap: 18px;
+  margin: 48px auto;
+  max-width: 420px;
+  font-size: 17px;
+}
+.personal {
+  margin: 18px 0;
+}
+.personal .planBody,
+.personal .planHero {
+  font-size: 17px;
+}
+.personal .planBody h3 {
+  font-size: 21px;
+}
+.personal .planBody small {
+  font-size: 16px;
+}
+.personal .ant-btn {
+  font-size: 17px;
+  min-height: 48px;
+}
+.planTip {
+  margin-top: 12px;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .planHero,
+  .planPanel {
+    padding: 16px;
+  }
+  .planHero .planActions {
+    width: 100%;
+  }
+  .planHero .ant-btn {
+    flex: 1;
+    padding-inline: 6px;
+  }
+  .planTabs {
+    width: 100%;
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .planTabs button {
+    padding: 9px 7px;
+    font-size: 15px;
+  }
+  .planItem,
+  .planItem.highlight {
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 14px 4px;
+  }
+  .planItem.highlight {
+    padding: 12px;
+  }
+  .planItem .planActions {
+    width: 100%;
+  }
+  .planItem .planActions button {
+    flex: auto;
+    padding-inline: 7px;
+  }
+  .planIcon {
+    width: 34px;
+    height: 34px;
+  }
+  .planStrip .ant-select {
+    width: 100%;
+  }
+  .planHero h2 {
+    font-size: 22px;
+  }
+}
+.visitWeek {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 18px 0;
+}
+.visitWeek button {
+  background: #f3f7f7;
+  color: #526966;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 10px;
+  padding: 9px 0;
+}
+.visitWeek b {
+  font-size: 18px;
+}
+.visitWeek button[aria-pressed="true"] {
+  background: #126d60;
+  color: white;
+}
+.repeatTimes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  align-items: center;
+}

@@ -15,17 +15,17 @@ func Load(ctx context.Context, db postgres.DB, site int) (json.RawMessage, error
 	err := db.QueryRow(ctx, `
     SELECT json_build_object(
       'people',coalesce((SELECT json_agg(p ORDER BY id) FROM
-        (SELECT id,name,sex,age,area,living,registered,contact,phone,avatar FROM community.residents WHERE site=$1) p),'[]'),
+        (SELECT id,name,sex,age,area,living,registered,contact,phone,birthday,avatar FROM community.residents WHERE site=$1) p),'[]'),
       'entries',coalesce((SELECT json_agg(e ORDER BY at DESC,id DESC) FROM
         (SELECT id,resident,kind,title,body,author,to_char(at,'YYYY-MM-DD"T"HH24:MI') AS at,visible FROM community.entries WHERE resident IN (SELECT id FROM community.residents WHERE site=$1)) e),'[]'))`, site).Scan(&result)
 	return result, err
 }
 
 func SavePerson(ctx context.Context, db postgres.DB, site, id int, p Person) (int, error) {
-	args := []any{strings.TrimSpace(p.Name), p.Sex, p.Age, strings.TrimSpace(p.Area), p.Living, p.Registered, p.Contact, p.Phone, site}
-	sql := "INSERT INTO community.residents(name,sex,age,area,living,registered,contact,phone,site) VALUES($1,$2,$3,$4,$5,$6::text::date,$7,$8,$9) RETURNING id"
+	args := []any{strings.TrimSpace(p.Name), p.Sex, p.Age, strings.TrimSpace(p.Area), p.Living, p.Registered, p.Contact, p.Phone, site, p.Birthday}
+	sql := "INSERT INTO community.residents(name,sex,age,area,living,registered,contact,phone,site,birthday) VALUES($1,$2,$3,$4,$5,$6::text::date,$7,$8,$9,nullif($10,'')::date) RETURNING id"
 	if id != 0 {
-		sql = "UPDATE community.residents SET name=$1,sex=$2,age=$3,area=$4,living=$5,registered=$6::text::date,contact=$7,phone=$8 WHERE site=$9 AND id=$10 RETURNING id"
+		sql = "UPDATE community.residents SET name=$1,sex=$2,age=$3,area=$4,living=$5,registered=$6::text::date,contact=$7,phone=$8,birthday=nullif($10,'')::date WHERE site=$9 AND id=$11 RETURNING id"
 		args = append(args, id)
 	}
 	var saved int

@@ -13,12 +13,12 @@ func validDate(layout, v string) bool {
 }
 
 type Person struct {
-	Name, Sex, Area, Living, Registered, Contact, Phone string
-	Age                                                 int
+	Name, Sex, Area, Living, Registered, Contact, Phone, Birthday string
+	Age                                                           int
 }
 
 func (p Person) Valid() bool {
-	return strings.TrimSpace(p.Name) != "" && strings.TrimSpace(p.Area) != "" && validDate(time.DateOnly, p.Registered)
+	return (p.Birthday == "" || validDate(time.DateOnly, p.Birthday)) && strings.TrimSpace(p.Name) != "" && strings.TrimSpace(p.Area) != "" && validDate(time.DateOnly, p.Registered)
 }
 
 type Entry struct {

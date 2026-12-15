@@ -1,3 +1,4 @@
+import { planning } from "./planning.mjs";
 import { chromium } from "playwright-core";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
@@ -135,7 +136,18 @@ try {
     r.url().endsWith("/api/family"),
   );
   await phone.goto(code.data);
-  const first = await (await response).json();
+  assert.equal((await response).status(), 401);
+  await page.getByLabel("设备使用人").fill("女儿");
+  await click("生成授权码");
+  const secret = await page.locator(".deviceCode").textContent();
+  await phone.getByLabel("授权码").fill(secret);
+  const authorized = phone.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/family") &&
+      r.request().postDataJSON().code === undefined,
+  );
+  await phone.getByRole("button", { name: "验证并进入" }).click();
+  const first = await (await authorized).json();
   assert.deepEqual(first, {
     community,
     person: {
@@ -177,6 +189,7 @@ try {
       width,
     );
   }
+  await planning(browser, page, phone);
   await click("家属二维码");
   await click("停用此二维码");
   await click("确定停用");

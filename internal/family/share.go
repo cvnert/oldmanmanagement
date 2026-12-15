@@ -10,6 +10,9 @@ import (
 
 func Revoke(ctx context.Context, db postgres.DB, site, id int) (bool, error) {
 	tag, err := db.Exec(ctx, "UPDATE community.residents SET token=NULL WHERE id=$1 AND site=$2", id, site)
+	if err == nil && tag.RowsAffected() > 0 {
+		_, err = db.Exec(ctx, "DELETE FROM community.devices WHERE resident=$1", id)
+	}
 	return tag.RowsAffected() > 0, err
 }
 
