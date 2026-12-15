@@ -1,11 +1,14 @@
-package main
+package httpapi
 
 import (
 	"bytes"
-	"github.com/xuri/excelize/v2"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/xuri/excelize/v2"
+
+	"anyi/internal/importer"
 )
 
 func TestCommunityTemplate(t *testing.T) {
@@ -30,18 +33,19 @@ func TestCommunityTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := readSites("xlsx", buf.Bytes())
+	rows, err := importer.ReadSites("xlsx", buf.Bytes())
 	if err != nil || len(rows) != 3 || rows[0].Name != "青山社区" || rows[1].Line != 4 || rows[1].Issue == "" || rows[2].Issue == "" {
 		t.Fatalf("unexpected Excel preview %#v: %v", rows, err)
 	}
 }
+
 func TestImportFormats(t *testing.T) {
-	rows, err := readSites("csv", []byte("\ufeff社区名称\r\n小河社区\r\n西山社区\r\n"))
+	rows, err := importer.ReadSites("csv", []byte("\ufeff社区名称\r\n小河社区\r\n西山社区\r\n"))
 	if err != nil || len(rows) != 2 || rows[1].Name != "西山社区" {
 		t.Fatalf("CSV %#v %v", rows, err)
 	}
 	for format, input := range map[string]string{"text": strings.Repeat("社区\n", 1001), "xlsx": "broken", "csv": "社区名称\n"} {
-		if _, err = readSites(format, []byte(input)); err == nil {
+		if _, err = importer.ReadSites(format, []byte(input)); err == nil {
 			t.Fatalf("invalid %s was accepted", format)
 		}
 	}

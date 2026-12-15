@@ -1,11 +1,14 @@
-package main
+package httpapi
 
 import (
 	"encoding/json"
-	"golang.org/x/crypto/bcrypt"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"anyi/internal/identity"
 )
 
 func (s server) site(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +48,7 @@ func (s server) password(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "原密码不正确")
 		return
 	}
-	hash, err := hashPassword(in.Password)
+	hash, err := identity.HashPassword(in.Password)
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -58,7 +61,7 @@ func (s server) password(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
-	cookie(w, "", -1)
+	s.cookie(w, "", -1)
 	send(w, true)
 }
 
@@ -75,6 +78,7 @@ func (s server) accounts(w http.ResponseWriter, r *http.Request) {
 	}
 	send(w, data)
 }
+
 func (s server) saveAccount(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name, Username, Password string
@@ -92,7 +96,7 @@ func (s server) saveAccount(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var hash string
 	if r.Method == "POST" || in.Password != "" {
-		hash, err = hashPassword(in.Password)
+		hash, err = identity.HashPassword(in.Password)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return

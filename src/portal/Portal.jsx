@@ -9,7 +9,7 @@ import {
   KeyRound,
   ArrowRight,
 } from "lucide-react";
-import { api } from "./api";
+import { api } from "../shared/api";
 import "./portal.css";
 import "./login.css";
 
@@ -32,8 +32,8 @@ import {
   HandHeart,
   UsersRound,
 } from "lucide-react";
-import { FormModal, NewPassword, TextField } from "./Forms";
-const Management = React.lazy(() => import("./Management"));
+import { FormModal, NewPassword, TextField } from "../shared/Forms";
+const Management = React.lazy(() => import("../admin/Management"));
 
 const accountKey = "anyi.remembered-account";
 function savedAccount() {

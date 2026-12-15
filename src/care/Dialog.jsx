@@ -15,9 +15,9 @@ import {
   Spin,
 } from "antd";
 import dayjs from "dayjs";
-import { kinds, livings, today, localTime } from "../shared";
-import { api } from "./api";
-import { FormModal, TextField } from "./Forms";
+import { kinds, livings, today, localTime } from "../shared/care";
+import { api } from "../shared/api";
+import { FormModal, TextField } from "../shared/Forms";
 import QRCode from "qrcode";
 
 const required = [{ required: true, message: "请填写此项" }];

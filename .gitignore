@@ -10,3 +10,5 @@ preview/
 *.exe
 *.pem
 *.key
+
+/anyi

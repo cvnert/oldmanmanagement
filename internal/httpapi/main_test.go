@@ -1,17 +1,20 @@
-package main
+package httpapi
 
 import (
 	"context"
-	"github.com/jackc/pgx/v5"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"anyi/internal/identity"
+	"anyi/internal/postgres"
 )
 
 func TestStaffAccess(t *testing.T) {
-	t.Setenv("STAFF_ORIGIN", "")
 	for _, c := range []struct {
 		addr, host, origin string
 		allowed            bool
@@ -25,7 +28,7 @@ func TestStaffAccess(t *testing.T) {
 		r.RemoteAddr = c.addr
 		r.Host = c.host
 		r.Header.Set("Origin", c.origin)
-		if isStaff(r) != c.allowed {
+		if isStaff(r, "") != c.allowed {
 			t.Errorf("unexpected decision for %+v", c)
 		}
 	}
@@ -33,11 +36,11 @@ func TestStaffAccess(t *testing.T) {
 
 // Roll back all test records, including on assertion failure.
 func TestCommunityFlow(t *testing.T) {
-	t.Setenv("STAFF_ORIGIN", "")
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("set TEST_DATABASE_URL to run the browser flow")
 	}
+	t.Chdir("../..")
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
@@ -49,7 +52,7 @@ func TestCommunityFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, schema); err != nil {
+	if err := postgres.Migrate(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO community.accounts(name,username,password_hash,root) VALUES('测试管理员','test.root',$1,true)", testPassword(t)); err != nil {
@@ -67,7 +70,7 @@ func TestCommunityFlow(t *testing.T) {
 }
 
 func testPassword(t *testing.T) string {
-	hash, err := hashPassword("Community-test-2026")
+	hash, err := identity.HashPassword("Community-test-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

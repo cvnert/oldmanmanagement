@@ -2,6 +2,19 @@
 
 多个社区共用一套 React + Vite、Go 和 PostgreSQL 服务。前端使用 Ant Design 6，采用中文语言包与统一主题。一个工作人员可以加入多个社区，每个社区单独分配角色。演示版只用模拟数据试用。
 
+## 开发与部署
+
+项目采用模块化单体架构。浏览器端在 `src/`，Go 服务入口在 `cmd/server/`，后端模块在 `internal/`。详见[架构与生产部署](docs/architecture.md)。
+
+在 macOS 或 Linux 上准备 Node.js 24、Go 1.26.3 或更高版本和独立 PostgreSQL 数据库。通过环境变量设置 `DATABASE_URL` 和首次初始化所需的 `ADMIN_PASSWORD`，然后运行以下命令。
+
+```sh
+npm ci
+npm start
+```
+
+本地模式会自动执行迁移。生产环境请分别运行 `anyi migrate` 和 `anyi serve`。
+
 ## 在 Windows 上启动
 
 本机实测使用 Node 22.22、Go 1.26、PostgreSQL 18。将 npm、go、initdb 和 pg_ctl 加入 PATH。在项目目录运行以下命令。
@@ -57,7 +70,7 @@ npm run demo
 
 ## 接入独立 PostgreSQL
 
-为应用预备单独的数据库，设置环境变量 DATABASE_URL 为 PostgreSQL 连接串。保持 DEMO 未设置，运行 `npm start`。启动时执行 schema.sql 创建 community 模式和数据表。启动账号需有建表权限。发布时也可以执行 `npm run build` 和 `go build -o anyi.exe .`，将 dist 目录和程序放入同一工作目录并从该目录运行。
+为应用预备单独的数据库，设置环境变量 DATABASE_URL 为 PostgreSQL 连接串。保持 DEMO 未设置，运行 `npm start`。本地模式启动时按顺序执行 internal/postgres/migrations 中尚未应用的 SQL。启动账号需有建表权限。发布时也可以执行 `npm run build` 和 `go build -o anyi.exe ./cmd/server`，将 dist 目录和程序放入同一工作目录并从该目录运行。
 
 - PORT 默认为 3180。
 - FAMILY_ORIGIN 可指定固定的家属访问地址，例如 `http://192.168.1.16:3180`。默认启动时自动选择局域网地址。更换网络、端口或地址后需要更新已分发的二维码。
@@ -73,7 +86,7 @@ npm run demo
 . ./demo.ps1 -DatabaseOnly
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
 npm run build
-go test -count=1 -v .
+go test -count=1 -v ./...
 ```
 
-未设置 TEST_DATABASE_URL 时仅测试管理端访问限制。设置后会额外测试多社区授权与隔离、账号停用与改密、建档、编辑、二维码解码、手机布局、记录共享范围、旧码撤销和再生成。
+未设置 TEST_DATABASE_URL 时运行配置、权限、健康检查和导入等离线测试。使用 Chrome 时设置 BROWSER_CHANNEL=chrome。设置后会额外测试多社区授权与隔离、账号停用与改密、建档、编辑、二维码解码、手机布局、记录共享范围、旧码撤销和再生成。

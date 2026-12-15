@@ -2,7 +2,7 @@ import { chromium } from "playwright-core";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
 import { grants } from "./grants.mjs";
-import { today } from "../shared.js";
+import { today } from "../src/shared/care.js";
 import assert from "node:assert/strict";
 
 await grants();

@@ -15,9 +15,9 @@ import {
   Grid,
 } from "antd";
 import { Plus, Search, Building2, Users, History, Upload } from "lucide-react";
-import BatchImport from "./BatchImport";
-import { api } from "./api";
-import { FormModal, TextField, NewPassword } from "./Forms";
+import BatchImport from "../shared/BatchImport";
+import { api } from "../shared/api";
+import { FormModal, TextField, NewPassword } from "../shared/Forms";
 
 const titles = ["账号管理", "社区管理", "操作日志"];
 const icons = [Users, Building2, History];
