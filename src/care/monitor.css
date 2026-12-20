@@ -1,0 +1,125 @@
+.monitor {
+  padding: 20px 26px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.monitor .measureHint,
+.measureHint {
+  color: var(--muted);
+  margin: 10px 0;
+  font-size: 14px;
+}
+.monitor .measureHint {
+  margin-bottom: 0;
+}
+.latestMeasures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 8px;
+}
+.latestMeasures button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 10px 14px;
+  gap: 1px;
+  border-radius: 12px;
+  background: #f5f9f9;
+  border: 1px solid transparent;
+  text-align: left;
+}
+.latestMeasures button:hover,
+.latestMeasures [aria-pressed="true"] {
+  background: #e9f8f4;
+  border-color: #aadfd4;
+}
+.latestMeasures b {
+  font-size: 23px;
+  color: #15544a;
+}
+.latestMeasures small,
+.measureRow small {
+  color: #617977;
+  font-size: 12px;
+}
+.toggleHistory {
+  margin: 0 auto;
+  padding-top: 6px;
+  color: var(--green);
+  font-size: 14px;
+}
+.trendHeader {
+  padding-top: 15px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.measureRow {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  line-height: 1.9;
+}
+.measureRow > div + div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.measureRow p {
+  white-space: pre-line;
+  color: #496261;
+}
+.careTags {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  align-items: center;
+}
+.careTags em {
+  font-size: 12px;
+  line-height: 21px;
+  border-radius: 5px;
+  background: #e2f4f0;
+  color: #126f61;
+  font-style: normal;
+  padding: 0 7px;
+  overflow-wrap: anywhere;
+}
+.careTags em.priority {
+  background: #fff0d8;
+  color: #a45508;
+}
+.careTags small {
+  color: var(--muted);
+}
+.tagFilter {
+  width: 100%;
+  margin-top: 10px;
+}
+@container (max-width:610px) {
+  .latestMeasures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .latestMeasures button {
+    padding: 8px;
+  }
+  .latestMeasures b {
+    font-size: 20px;
+  }
+  .trendHeader .ant-segmented-item-label {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 650px) {
+  .monitor {
+    padding: 14px;
+  }
+  .monitor h2 {
+    font-size: 17px;
+  }
+  .monitor .ant-btn-primary {
+    padding-inline: 9px;
+  }
+}

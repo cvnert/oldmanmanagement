@@ -132,6 +132,9 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 	p.Owner = fmt.Sprintf("device:%d", device)
 	var result any
 	switch in.Mode {
+	case "logout":
+		_, err = tx.Exec(ctx, "DELETE FROM community.devices WHERE id=$1 AND resident=$2", device, p.Resident)
+		result = true
 	case "board":
 		result, err = p.Board(ctx)
 	case "available":
@@ -143,6 +146,9 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
+	}
+	if err == nil && in.Mode == "logout" {
+		http.SetCookie(w, &http.Cookie{Name: key, Value: "", Path: "/api/family", MaxAge: -1, Secure: strings.HasPrefix(s.origin, "https://"), HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	}
 	respondPlan(w, result, err)
 }

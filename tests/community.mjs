@@ -30,6 +30,18 @@ try {
   await fill("username", "test.root");
   await fill("password", "Community-test-2026");
   await click("登录");
+  await page.locator(".dashStats").waitFor();
+  if (process.env.ANYI_PREVIEW)
+    await page.screenshot({ path: "preview/desk-monitor.png", fullPage: true });
+  for (const width of [320, 390, 768, 1024, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
+  }
+  await page.getByText("跨社区汇总", { exact: true }).click();
+  await page.getByText(/个可查看档案的社区/).waitFor();
 
   const community = await page
     .locator(".switchSite .ant-select-content")
@@ -113,8 +125,30 @@ try {
   await saved();
   await click("编辑档案");
   await fill("age", "72");
+  await page.getByRole("combobox", { name: /长者标签/ }).click();
+  await page.locator(".ant-select-item-option").getByText("重点关注").click();
+  await page.keyboard.press("Escape");
+
   await click("保存档案");
   await saved();
+  await page.locator(".profile .careTags").getByText("重点关注").waitFor();
+  await page.getByRole("combobox", { name: "筛选长者标签" }).click();
+  await page.locator(".ant-select-item-option").getByText("重点关注").click();
+  await page.locator(".person").filter({ hasText: "测试长者" }).waitFor();
+  assert.equal(await page.locator(".person").count(), 1);
+  await click("新增监测");
+  await fill("systolic", "123");
+  await fill("diastolic", "81");
+  await fill("pulse", "73");
+  await fill("weight", "65.8");
+  await fill("note", "测试监测备注");
+  assert.equal(
+    await page.locator("[name=shareMeasurement]").isChecked(),
+    false,
+  );
+  await click("保存监测");
+  await saved();
+  await page.getByText("123/81", { exact: true }).waitFor();
   await click("新增记录");
   await fill("title", "上门探望");
   await fill("body", "内部备注");
@@ -161,6 +195,7 @@ try {
       contact: "李女士（女儿）",
       phone: "13800009999",
     },
+    measurements: [],
     entries: [],
   });
   await phone.locator("h1").waitFor();
@@ -173,6 +208,23 @@ try {
   ]);
   assert.equal(await phone.locator(".profile button").count(), 0);
   await page.keyboard.press("Escape");
+  await click("查看趋势与历史记录");
+  if (process.env.ANYI_PREVIEW) {
+    await page.locator(".ant-message-notice").first().waitFor({state:"hidden"})
+    await page.screenshot({
+      path: "preview/health-monitor.png",
+      fullPage: true,
+    });
+  }
+  await click("编辑监测");
+  await page.locator("[name=shareMeasurement]").check();
+  await click("保存监测");
+  await saved();
+  await phone.reload();
+  await phone.getByText("123/81", { exact: true }).waitFor();
+  await phone.getByText("查看趋势与历史记录").click();
+  await phone.getByText("测试监测备注").waitFor();
+  assert.equal(await phone.locator(".monitor .chartPlot polyline").count(), 2);
   await click("编辑上门探望");
   assert.equal(await page.locator("[name=visible]").isChecked(), false);
   await fill("body", "家属可看内容");

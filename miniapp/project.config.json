@@ -1,0 +1,7 @@
+{
+ "miniprogramRoot":"dist/weapp/",
+ "projectname":"anyi-care",
+ "appid":"wx4241ba9403100fd6",
+ "compileType":"miniprogram",
+ "setting":{"es6":true,"minified":true,"urlCheck":true,"postcss":true}
+}

@@ -40,11 +40,11 @@ function Item({ icon: Icon = Bell, children, actions, highlight = false }) {
     </div>
   );
 }
-export default function Plan({ admin, worker, user, token, onLock }) {
+export default function Plan({ initialResident, admin, worker, user, token, onLock }) {
   const family = !!token;
   const [data, setData] = useState();
   const [tab, setTab] = useState("今日");
-  const [filter, setFilter] = useState();
+  const [filter, setFilter] = useState(initialResident);
   const [edit, setEdit] = useState();
   const [date, setDate] = useState("");
   const [error, setError] = useState("");

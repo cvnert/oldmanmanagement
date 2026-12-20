@@ -3,6 +3,7 @@ import { Alert, Button, Input } from "antd";
 import { api } from "../shared/api";
 import Brand from "../shared/Brand";
 import Loading from "../shared/Loading";
+import Monitoring from "../care/Monitoring";
 import Profile from "../care/Profile";
 import Records from "../care/Records";
 import Plan from "../plan/Plan";
@@ -96,6 +97,9 @@ function Device({ token }) {
       </div>
       <Plan token={token} onLock={lock} />
       <Profile p={data.person} />
+      {data.measurements.length > 0 && (
+        <Monitoring shared={data.measurements} />
+      )}
       <Records entries={data.entries} family refresh={load} />
       <footer>仅限本人和授权家属使用，请勿转发二维码或授权码</footer>
     </main>

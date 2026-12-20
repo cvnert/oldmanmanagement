@@ -1,0 +1,61 @@
+.careTrend {
+  margin: 16px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.monitor .careTrend {
+  margin-bottom: 24px;
+}
+.chartReadout {
+  display: flex;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  min-height: 22px;
+  align-items: center;
+  font-size: 13px;
+}
+.chartPlot {
+  position: relative;
+  margin: 6px 12px 0 36px;
+  height: 148px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.chartPlot svg {
+  position: absolute;
+  inset: 0;
+}
+.chartPlot i {
+  position: absolute;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px white;
+}
+.chartPlot .chosen {
+  width: 10px;
+  height: 10px;
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 5px #05987f22;
+}
+.gridRule {
+  position: absolute;
+  width: 100%;
+  border-top: 1px dashed #dce7e6;
+}
+.gridRule span {
+  position: absolute;
+  right: 100%;
+  margin-right: 5px;
+  transform: translateY(-50%);
+}
+.chartAxis {
+  display: flex;
+  justify-content: space-between;
+  margin-left: 28px;
+}
+.chartAxis span:only-child {
+  margin: auto;
+}

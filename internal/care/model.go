@@ -13,6 +13,7 @@ func validDate(layout, v string) bool {
 }
 
 type Person struct {
+	Tags                                                          []string
 	Name, Sex, Area, Living, Registered, Contact, Phone, Birthday string
 	Age                                                           int
 }

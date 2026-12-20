@@ -4,6 +4,7 @@ import { App, Spin } from "antd";
 import { api } from "../shared/api";
 import Loading from "../shared/Loading";
 import Directory from "./Directory";
+import Monitoring from "./Monitoring";
 import Profile from "./Profile";
 import Records from "./Records";
 const BatchImport = React.lazy(() => import("../shared/BatchImport"));
@@ -75,6 +76,7 @@ export default function Staff({ all, author, initialId, site }) {
                   长者列表
                 </button>
                 <Profile p={p} open={open} />
+                <Monitoring key={"monitor" + p.id} person={p} />
                 <Records
                   key={p.id}
                   entries={entries.filter((e) => e.resident === p.id)}

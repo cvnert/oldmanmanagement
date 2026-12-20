@@ -24,6 +24,8 @@ export async function planning(browser, page, phone) {
   const saved = (p) => p.getByRole("dialog").waitFor({ state: "detached" });
   const select = async (p, name, label) => {
     await p.getByRole("combobox", { name }).click();
+    if (name === "负责的长者")
+      await p.getByRole("combobox", { name }).fill(label);
     await p
       .locator(".ant-select-item-option")
       .filter({ hasText: label })

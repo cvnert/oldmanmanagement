@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Upload, Plus, SlidersHorizontal, MapPin } from "lucide-react";
-import { Button, Dropdown } from "antd";
+import { Button, Dropdown, Select } from "antd";
 import { livings } from "../shared/care";
+import { tagChoices, Tags } from "./Tags";
 import Avatar from "../shared/Avatar";
 import SearchBox from "../shared/SearchBox";
 
 export default function Directory({ people, selected, choose, add, onImport }) {
   const [query, setQuery] = useState("");
+  const [tag, setTag] = useState();
   const [living, setLiving] = useState("");
 
   useEffect(() => {
@@ -17,7 +19,8 @@ export default function Directory({ people, selected, choose, add, onImport }) {
   const filtered = people.filter(
     (p) =>
       (p.name + p.area).toLowerCase().includes(query.trim().toLowerCase()) &&
-      (!living || living === p.living),
+      (!living || living === p.living) &&
+      (!tag || p.tags.includes(tag)),
   );
   return (
     <aside className="panel">
@@ -61,6 +64,18 @@ export default function Directory({ people, selected, choose, add, onImport }) {
             />
           </Dropdown>
         </div>
+        {(tag || people.some((p) => p.tags.length > 0)) && (
+          <Select
+            className="tagFilter"
+            showSearch
+            allowClear
+            aria-label="筛选长者标签"
+            placeholder="全部标签"
+            options={tagChoices(people)}
+            value={tag}
+            onChange={setTag}
+          />
+        )}
         {living && (
           <Button type="link" size="small" onClick={() => setLiving("")}>
             {living} · 清除筛选
@@ -83,6 +98,7 @@ export default function Directory({ people, selected, choose, add, onImport }) {
                 <i />
                 {p.age} 岁
               </span>
+              <Tags tags={p.tags} brief />
             </div>
             <span className="area">
               <MapPin size={16} />

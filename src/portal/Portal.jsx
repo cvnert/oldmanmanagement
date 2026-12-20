@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Users,
+  LayoutDashboard,
   ClipboardList,
   CalendarClock,
   Settings,
@@ -14,6 +15,7 @@ import { api } from "../shared/api";
 import "./portal.css";
 import "./login.css";
 
+const Dashboard = React.lazy(() => import("./Dashboard"));
 const Plan = React.lazy(() => import("../plan/Plan"));
 const roles = {
   caregiver: "工作人员",
@@ -168,7 +170,7 @@ function Login({ Brand, refresh }) {
 export function Portal({ Staff, Brand }) {
   const [session, setSession] = useState();
   const [error, setError] = useState("");
-  const [page, setPage] = useState("长者档案");
+  const [page, setPage] = useState("工作台");
   const [initial, setInitial] = useState();
   const [menu, setMenu] = useState(false);
   const [password, setPassword] = useState(false);
@@ -188,7 +190,7 @@ export function Portal({ Staff, Brand }) {
     } catch (e) {
       if (e.status === 401) {
         setSession(null);
-        navigate("长者档案");
+        navigate("工作台");
         setPassword(false);
         setError("");
       } else setError(e.message);
@@ -198,7 +200,7 @@ export function Portal({ Staff, Brand }) {
     refresh();
     const show = (e) => navigate("长者档案", e.detail);
     const reset = () => {
-      navigate("长者档案");
+      navigate("工作台");
       refresh();
     };
     window.addEventListener("open-person", show);
@@ -237,6 +239,7 @@ export function Portal({ Staff, Brand }) {
   const tabs = worker
     ? [["工作人员工作台", CalendarClock]]
     : [
+        ["工作台", LayoutDashboard],
         ["长者档案", Users],
         ["服务记录", ClipboardList],
         ["提醒预约", CalendarClock],
@@ -281,7 +284,7 @@ export function Portal({ Staff, Brand }) {
                 options={sites.map((s) => ({ label: s.name, value: s.id }))}
                 onChange={(id) => {
                   sessionStorage.community = id;
-                  navigate("长者档案");
+                  navigate("工作台");
                   setSession({ ...session });
                 }}
               />
@@ -345,7 +348,25 @@ export function Portal({ Staff, Brand }) {
           key={user.id + "-" + site.id + "-" + site.role + "-" + page}
         >
           {worker || page === "提醒预约" ? (
-            <Plan admin={admin} worker={worker} user={user} />
+            <Plan
+              initialResident={worker ? undefined : initial}
+              admin={admin}
+              worker={worker}
+              user={user}
+            />
+          ) : page === "工作台" ? (
+            <Dashboard
+              site={site}
+              multi={sites.filter((s) => s.role !== "caregiver").length > 1}
+              go={(next, id, targetSite) => {
+                if (targetSite && targetSite !== site.id) {
+                  sessionStorage.community = targetSite;
+                  setSession({ ...session });
+                }
+                navigate(next, id);
+                window.scrollTo(0, 0);
+              }}
+            />
           ) : page === "系统管理" && admin ? (
             <React.Suspense
               fallback={

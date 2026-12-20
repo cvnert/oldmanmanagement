@@ -129,6 +129,33 @@ export async function grants() {
     false,
   );
   await multi(a, "people/" + person, profile, 404, "PUT");
+  const monitoring = {
+    resident: person,
+    at: "2025-01-02T10:01",
+    systolic: 121,
+    diastolic: 79,
+    pulse: 68,
+    glucose: 5.6,
+    timing: "空腹",
+    weight: 65.1,
+  };
+  await multi(b, "measurements", { ...monitoring, diastolic: null }, 400);
+  await multi(b, "measurements", { ...monitoring, timing: "" }, 400);
+  await multi(
+    b,
+    "measurements",
+    { ...monitoring, at: "2999-01-01T10:00" },
+    400,
+  );
+  await multi(a, "measurements", monitoring, 404);
+  const measurement = await multi(b, "measurements", monitoring);
+  await multi(a, "people/" + person + "/measurements", null, 404);
+  await multi(a, "measurements/" + measurement.id, monitoring, 404, "PUT");
+  const [reading] = await multi(b, "people/" + person + "/measurements");
+  assert.equal(reading.weight, 65.1);
+  assert.equal(reading.visible, false);
+  assert.equal((await multi(b, "dashboard")).people, 1);
+  assert.equal((await multi(b, "dashboard?scope=all")).sites, 2);
   await multi(a, "share/" + person, {}, 404);
   await multi(a, "share/" + person, {}, 404, "DELETE");
   const record = {
@@ -146,6 +173,7 @@ export async function grants() {
   await multi(a, "entries/" + entry.id, record, 404, "PUT");
   await manager(a, "members/" + id, {}, 200, "DELETE");
   await multi(a, "data", null, 403);
+  assert.equal((await multi(b, "dashboard?scope=all")).sites, 1);
   await multi(b, "data");
   await manager(a, "members", { username: account.username });
   await multi(a, "data");

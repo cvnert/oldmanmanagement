@@ -30,6 +30,9 @@ func View(ctx context.Context, db postgres.DB, token string) (json.RawMessage, e
       'community',(SELECT name FROM community.sites WHERE id=p.site),
       'person',json_build_object('name',p.name,'age',p.age,'sex',p.sex,'avatar',p.avatar,
           'area',p.area,'living',p.living,'registered',p.registered,'contact',p.contact,'phone',p.phone),
+      'measurements',coalesce((SELECT json_agg(to_jsonb(h)-'id' ORDER BY h.at DESC,h.id DESC) FROM
+          (SELECT id,at,systolic,diastolic,glucose,timing,pulse,weight,note FROM community.measurements
+           WHERE resident=p.id AND visible) h),'[]'),
       'entries',coalesce((SELECT json_agg(json_build_object('kind',kind,'title',title,'body',body,'author',author,
           'at',to_char(at,'YYYY-MM-DD"T"HH24:MI')) ORDER BY at DESC,id DESC)
         FROM community.entries WHERE resident=p.id AND visible),'[]'))

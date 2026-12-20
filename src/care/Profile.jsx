@@ -1,5 +1,14 @@
-import { MapPin, QrCode, Pencil, CalendarDays, UserRound, Phone, House } from "lucide-react";
+import {
+  MapPin,
+  QrCode,
+  Pencil,
+  CalendarDays,
+  UserRound,
+  Phone,
+  House,
+} from "lucide-react";
 import { Button } from "antd";
+import { Tags } from "./Tags";
 import Avatar from "../shared/Avatar";
 
 export default function Profile({ p, open }) {
@@ -43,6 +52,7 @@ export default function Profile({ p, open }) {
               </>
             )}
           </div>
+          {!readOnly && <Tags tags={p.tags} />}
         </div>
       </div>
       {!readOnly && (

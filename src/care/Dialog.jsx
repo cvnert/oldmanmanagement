@@ -1,3 +1,4 @@
+import { tagChoices } from "./Tags";
 import { useEffect, useState } from "react";
 import { Download, Smartphone, UserRound } from "lucide-react";
 import {
@@ -22,7 +23,7 @@ import QRCode from "qrcode";
 
 const required = [{ required: true, message: "请填写此项" }];
 
-function ProfileFields() {
+function ProfileFields({ people }) {
   return (
     <>
       <div className="formPair">
@@ -79,6 +80,27 @@ function ProfileFields() {
           placeholder="选填"
         />
       </div>
+      <Form.Item
+        name="tags"
+        label="长者标签（仅工作人员可见）"
+        rules={[
+          {
+            validator: (_, values = []) =>
+              values.every((v) => v.trim() && [...v.trim()].length <= 16)
+                ? Promise.resolve()
+                : Promise.reject(new Error("每个标签限1至16字")),
+          },
+        ]}
+      >
+        <Select
+          mode="tags"
+          allowClear
+          options={tagChoices(people, true)}
+          maxCount={10}
+          tokenSeparators={["，", ","]}
+          placeholder="选择标签，或输入新标签后按回车"
+        />
+      </Form.Item>
     </>
   );
 }
@@ -344,7 +366,7 @@ export default function Dialog({
       {record ? (
         <EntryFields {...{ entry, all, people, author, owner, defaultType }} />
       ) : (
-        <ProfileFields />
+        <ProfileFields people={people} />
       )}
     </FormModal>
   );

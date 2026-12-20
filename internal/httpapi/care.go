@@ -28,6 +28,10 @@ func (s server) person(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "无效编号")
 		return
 	}
+	if !p.NormalizeTags() {
+		fail(w, 400, "最多添加10个标签，每个标签为1至16字")
+		return
+	}
 	id, err = care.SavePerson(r.Context(), s.db, s.user.Site, id, p)
 	if err != nil {
 		dbError(w, err)

@@ -1,0 +1,296 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { serve } from "../scripts/preview.mjs";
+const server = serve({ port: 0, upstream: process.argv[2] });
+await once(server, "listening");
+const base = "http://127.0.0.1:" + server.address().port;
+const browser = await chromium.launch({ channel: "msedge" });
+const errors = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  const click = (text) => page.getByText(text, { exact: true }).click();
+  const fill = (label, v) =>
+    page
+      .locator(".field")
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .locator("input,textarea")
+      .fill(v);
+  const menu = (label) =>
+    page.locator(".bottom-nav").getByText(label, { exact: true }).click();
+  const req = async (path, data, method = "POST", site = 0) => {
+    const res = await page.request.fetch(base + "/api/" + path, {
+      method,
+      headers: {
+        "X-Community": String(site),
+        "Content-Type": "application/json",
+      },
+      ...(data ? { data } : {}),
+    });
+    const result = await res.json();
+    assert.equal(res.status(), 200, path + " " + JSON.stringify(result));
+    return result;
+  };
+  await page.goto(base + "/app/");
+  await page
+    .getByPlaceholder("工作人员账号")
+    .locator("input")
+    .fill("test.mini");
+  await page
+    .getByPlaceholder("登录密码")
+    .locator("input")
+    .fill("Community-test-2026");
+  await click("登录工作台");
+  await page.getByText("社区工作台", { exact: true }).waitFor();
+  const me = await req("me", null, "GET"),
+    site = me.sites[0].id;
+  await menu("长者");
+  await click("新建");
+  await fill("姓名", "小程序测试长者");
+  await fill("年龄", "79");
+  await fill("居住小区", "测试花园");
+  await fill("标签（仅工作人员可见）", "重点关注，独居");
+  await click("保存");
+  await page.getByText("小程序测试长者", { exact: true }).waitFor();
+  const data = await req("data", null, "GET", site);
+  const person = data.people.find((p) => p.name === "小程序测试长者");
+  assert.ok(person);
+  assert.deepEqual(person.tags, ["重点关注", "独居"]);
+  await click("小程序测试长者");
+  await click("新增");
+  await fill("收缩压（mmHg）", "126");
+  await fill("舒张压（mmHg）", "80");
+  await fill("心率（次/分）", "73");
+  await fill("测量备注", "内部测量备注");
+  await click("保存");
+  await page.getByText("126/80", { exact: true }).first().waitFor();
+  let readings = await req(
+    "people/" + person.id + "/measurements",
+    null,
+    "GET",
+    site,
+  );
+  assert.equal(readings[0].visible, false);
+  await click("服务动态");
+  await click("新增");
+  await fill("服务项目", "小程序录入走访");
+  await fill("服务内容", "本次已确认社区服务安排。");
+  await click("保存");
+  await page.getByText("小程序录入走访", { exact: true }).waitFor();
+  const share = await req("share/" + person.id, {}, "POST", site);
+  const service = await req(
+    "plan",
+    {
+      action: "service",
+      name: "小程序关怀服务",
+      minutes: 30,
+      description: "测试服务",
+      enabled: true,
+    },
+    "POST",
+    site,
+  );
+  const account = await req(
+    "accounts",
+    {
+      username: "test.mini.worker",
+      password: "Community-test-2026",
+      name: "小程序测试社工",
+      enabled: true,
+      grants: { [site]: "staff" },
+    },
+    "POST",
+    site,
+  );
+  await req(
+    "plan",
+    {
+      action: "worker",
+      worker: account.id,
+      enabled: true,
+      opens: 0,
+      closes: 1440,
+      buffer: 0,
+      services: [service.id],
+      residents: [person.id],
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      holidays: [],
+    },
+    "POST",
+    site,
+  );
+  const device = await req(
+    "devices",
+    { resident: person.id, label: "小程序家属测试" },
+    "POST",
+    site,
+  );
+  const family = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  family.on("pageerror", (e) => errors.push(e.message));
+  await family.goto(base + "/app/");
+  await family.getByText("扫码或授权进入", { exact: true }).click();
+  await family
+    .locator(".field")
+    .filter({ hasText: "家属链接或访问码" })
+    .locator("input")
+    .fill(share.url);
+  await family
+    .locator(".field")
+    .filter({ hasText: "一次性授权码" })
+    .locator("input")
+    .fill(device.code);
+  await family.getByText("验证并进入", { exact: true }).click();
+  await family.getByText("我的照护", { exact: true }).waitFor();
+  await family
+    .locator(".bottom-nav")
+    .getByText("健康", { exact: true })
+    .click();
+  await family.getByText("长者近况", { exact: true }).waitFor();
+  assert.equal(await family.getByText("126/80", { exact: true }).count(), 0);
+  assert.equal(
+    await family.getByText("内部测量备注", { exact: true }).count(),
+    0,
+  );
+  const h = readings[0];
+  await req(
+    "measurements/" + h.id,
+    { ...h, resident: person.id, at: h.at.slice(0, 16), visible: true },
+    "PUT",
+    site,
+  );
+  await family.reload();
+  await family.getByText("126/80", { exact: true }).first().waitFor();
+  assert.equal(
+    await family.getByText("内部测量备注", { exact: true }).count(),
+    1,
+  );
+  for (const width of [320, 390, 430]) {
+    await family.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await family.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "family overflow",
+    );
+  }
+  await family.screenshot({
+    path: "preview/mini-family-live.png",
+    fullPage: true,
+  });
+
+  await family
+    .locator(".bottom-nav")
+    .getByText("照护", { exact: true })
+    .click();
+  await family.getByText("预约服务", { exact: true }).click();
+  await family
+    .locator(".field")
+    .filter({ has: family.getByText("服务项目", { exact: true }) })
+    .locator("taro-picker-core")
+    .click();
+  await family
+    .getByText("确定", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await family.getByText("查询可约工作人员", { exact: true }).click();
+  await family
+    .locator(".field")
+    .filter({ has: family.getByText("可约工作人员", { exact: true }) })
+    .locator("taro-picker-core")
+    .click();
+  await family
+    .getByText("确定", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await family
+    .locator(".field")
+    .filter({ hasText: "服务地址" })
+    .locator("input")
+    .fill("测试花园2栋");
+  await family.getByText("确认预约", { exact: true }).click();
+  await family
+    .locator(".visit-card")
+    .getByText("小程序关怀服务", { exact: true })
+    .waitFor();
+  const after = await req("plan", null, "GET", site);
+  assert.equal(after.visits.filter((v) => v.resident === person.id).length, 1);
+  const worker = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await worker.goto(base + "/app/");
+  await worker
+    .getByPlaceholder("工作人员账号")
+    .locator("input")
+    .fill("test.mini.worker");
+  await worker
+    .getByPlaceholder("登录密码")
+    .locator("input")
+    .fill("Community-test-2026");
+  await worker.getByText("登录工作台", { exact: true }).click();
+  await worker.getByText("负责长者", { exact: true }).waitFor();
+  await worker
+    .locator(".bottom-nav")
+    .getByText("长者", { exact: true })
+    .click();
+  await worker.getByText("小程序测试长者", { exact: true }).click();
+  await worker.getByText("联系与服务", { exact: true }).waitFor();
+  assert.equal(await worker.getByText("最新监测", { exact: true }).count(), 0);
+  assert.equal(
+    (
+      await worker.request.get(
+        base + "/api/people/" + person.id + "/measurements",
+        { headers: { "X-Community": String(site) } },
+      )
+    ).status(),
+    403,
+  );
+  await family.getByText("日常提醒", { exact: true }).click();
+  await family.getByText("新建提醒", { exact: true }).click();
+  await family
+    .locator(".field")
+    .filter({ hasText: "提醒事项" })
+    .locator("input")
+    .fill("小程序晚间关怀");
+  await family.getByText("保存", { exact: true }).click();
+  await family.getByText("小程序晚间关怀", { exact: true }).waitFor();
+  const token = share.url.split("#")[1];
+  const signedOut = await family.request.post(base + "/api/family", {
+    data: { token, mode: "logout" },
+  });
+  assert.equal(signedOut.status(), 200);
+  assert.equal(
+    (
+      await family.request.post(base + "/api/family", { data: { token } })
+    ).status(),
+    401,
+  );
+  const replacement = await req(
+    "devices",
+    { resident: person.id, label: "重新授权测试" },
+    "POST",
+    site,
+  );
+  assert.equal(
+    (
+      await family.request.post(base + "/api/family", {
+        data: { token, code: replacement.code },
+      })
+    ).status(),
+    200,
+  );
+  await req("share/" + person.id, {}, "DELETE", site);
+  await family.reload();
+  await family.getByText(/二维码已失效/).waitFor();
+  assert.equal(await family.getByText("126/80", { exact: true }).count(), 0);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Miniapp live login, profile, tags, record, measurement, family binding, sharing, revocation, mobile layout passed",
+  );
+} finally {
+  await browser.close();
+  server.close();
+}
