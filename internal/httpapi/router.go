@@ -67,6 +67,7 @@ func (s server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/people/{id}", s.protect("staff", "修改档案", server.person))
 	mux.HandleFunc("POST /api/entries", s.protect("staff", "新增服务记录", server.entry))
 	mux.HandleFunc("PUT /api/entries/{id}", s.protect("staff", "修改服务记录", server.entry))
+	mux.HandleFunc("GET /api/share/{id}", s.protect("staff", "查看家属码", server.share))
 	mux.HandleFunc("POST /api/share/{id}", s.protect("staff", "查看家属码", server.share))
 	mux.HandleFunc("DELETE /api/share/{id}", s.protect("staff", "停用家属码", server.share))
 	mux.HandleFunc("POST /api/family", s.family)

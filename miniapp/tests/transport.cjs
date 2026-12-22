@@ -68,6 +68,16 @@ test('a failed cloud call never falls back to a local or public HTTP request', a
   assert.equal(c.calls[0].kind, 'cloud');
 });
 
+test('cloud share distinguishes a missing route from a missing resident or a gateway failure', async () => {
+  let result = { statusCode: 404, data: '404 page not found\n' };
+  const c = client({ reply: async () => result });
+  await assert.rejects(c.api('share/9'), { status: 404, routeMissing: true });
+  result = { statusCode: 404, data: '{"error":"未找到档案"}' };
+  await assert.rejects(c.api('share/9'), { message: '未找到档案', routeMissing: false });
+  result = { statusCode: 502, data: '<html>gateway error</html>' };
+  await assert.rejects(c.api('share/9'), { status: 502, routeMissing: false });
+});
+
 test('logout removes cookies and invalid gateway responses are readable errors', async () => {
   let result = { statusCode: 200, data: { ok: true }, header: { 'Set-Cookie': 'anyi_session=; Max-Age=0; Path=/api' } };
   const c = client({ reply: async () => result });

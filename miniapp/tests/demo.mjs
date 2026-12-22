@@ -10,7 +10,7 @@ await fs.mkdir(screenshots, { recursive: true });
 const server = serve({ port: 0 });
 await once(server, "listening");
 const base = "http://127.0.0.1:" + server.address().port;
-const browser = await chromium.launch({ channel: "msedge" });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "msedge" });
 const errors = [],
   network = [];
 try {
@@ -63,7 +63,26 @@ try {
   await shot("people");
   await click("张建国");
   await page.getByText("最新监测", { exact: true }).waitFor();
+  const settled = () =>
+    page.waitForFunction(() =>
+      Array.from(document.querySelectorAll(".taro_page")).every(
+        (el) => !el.getAnimations().some((a) => a.playState === "running"),
+      ),
+    );
+  await settled();
   await shot("health");
+  await click("家属二维码");
+  await click("生成二维码");
+  await page.locator(".share-qr").waitFor();
+  await settled();
+  await shot("share");
+  for (const width of [320, 430, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await overflow();
+  }
+  await page.locator(".page").filter({ has: page.locator(".share-qr") })
+    .getByLabel("返回", { exact: true }).click();
+  await page.locator(".share-qr").waitFor({ state: "detached" });
   await click("近7天");
   assert.equal(await page.locator(".health-bars .bar-col").count(), 3);
   await click("服务动态");

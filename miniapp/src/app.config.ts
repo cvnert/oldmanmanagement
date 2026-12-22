@@ -4,6 +4,7 @@ export default defineAppConfig({
     "pages/home/index",
     "pages/people/index",
     "pages/person/index",
+    "pages/share/index",
     "pages/calendar/index",
     "pages/profile/index",
     "pages/edit/index",

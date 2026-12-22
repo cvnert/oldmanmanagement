@@ -10,6 +10,7 @@ export class APIError extends Error {
   constructor(
     message: string,
     public status: number,
+    public routeMissing = false,
   ) {
     super(message);
   }
@@ -97,14 +98,25 @@ export async function api<T = any>(
     }
     Taro.setStorageSync("anyi_mini_cookies", latest);
   }
+  // H5 turns a non-JSON response into null. WeChat can return the raw text.
+  const missingRoute = r.statusCode === 404 || r.statusCode === 405;
   let data: any;
   try {
     data = typeof r.data === "string" ? JSON.parse(r.data) : r.data;
   } catch {
-    throw new APIError("服务暂时不可用，请稍后重试", r.statusCode);
+    // Go's default missing-route response is plain text. A missing record is JSON.
+    throw new APIError(
+      "服务暂时不可用，请稍后重试",
+      r.statusCode,
+      missingRoute,
+    );
   }
   if (r.statusCode >= 400)
-    throw new APIError(data?.error || "操作失败，请重试", r.statusCode);
+    throw new APIError(
+      data?.error || "操作失败，请重试",
+      r.statusCode,
+      missingRoute && data == null,
+    );
   return data as T;
 }
 export async function login(username: string, password: string) {

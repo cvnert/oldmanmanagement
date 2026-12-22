@@ -1,3 +1,5 @@
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -5,7 +7,9 @@ import { serve } from "../scripts/preview.mjs";
 const server = serve({ port: 0, upstream: process.argv[2] });
 await once(server, "listening");
 const base = "http://127.0.0.1:" + server.address().port;
-const browser = await chromium.launch({ channel: "msedge" });
+const browser = await chromium.launch({
+  channel: process.env.BROWSER_CHANNEL || "msedge",
+});
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -79,7 +83,29 @@ try {
   await fill("服务内容", "本次已确认社区服务安排。");
   await click("保存");
   await page.getByText("小程序录入走访", { exact: true }).waitFor();
-  const share = await req("share/" + person.id, {}, "POST", site);
+  await click("家属二维码");
+  await click("生成二维码");
+  const image = page.locator(".share-qr img");
+  await image.evaluate((img) => img.decode());
+  const png = PNG.sync.read(await image.screenshot());
+  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  assert.ok(decoded, "家属二维码可识别");
+  const share = await req("share/" + person.id, null, "GET", site);
+  assert.ok(decoded.data === share.url);
+  const download = page.waitForEvent("download");
+  await click("保存二维码");
+  assert.equal(await (await download).failure(), null);
+  const confirm = () =>
+    page.getByText("确定", { exact: true }).filter({ visible: true }).click();
+  await fill("使用人", "待撤销");
+  await click("生成一次性授权码");
+  await click("撤销");
+  await confirm();
+  await page.getByText("暂无授权设备").waitFor();
+  assert.equal(
+    (await req("share/" + person.id, null, "GET", site)).devices.length,
+    0,
+  );
   const service = await req(
     "plan",
     {
@@ -121,12 +147,10 @@ try {
     "POST",
     site,
   );
-  const device = await req(
-    "devices",
-    { resident: person.id, label: "小程序家属测试" },
-    "POST",
-    site,
-  );
+  await fill("使用人", "小程序家属测试");
+  await click("生成一次性授权码");
+  const code = await page.locator(".share-code").innerText();
+  assert.equal(code.length, 12);
   const family = await browser.newPage({
     viewport: { width: 390, height: 844 },
   });
@@ -137,12 +161,12 @@ try {
     .locator(".field")
     .filter({ hasText: "家属链接或访问码" })
     .locator("input")
-    .fill(share.url);
+    .fill(decoded.data);
   await family
     .locator(".field")
     .filter({ hasText: "一次性授权码" })
     .locator("input")
-    .fill(device.code);
+    .fill(code);
   await family.getByText("验证并进入", { exact: true }).click();
   await family.getByText("我的照护", { exact: true }).waitFor();
   await family
@@ -155,6 +179,10 @@ try {
     await family.getByText("内部测量备注", { exact: true }).count(),
     0,
   );
+  assert.equal(await family.getByText("家属二维码").count(), 0);
+  await click("刷新");
+  await page.getByText("已绑定", { exact: true }).waitFor();
+  assert.equal(await page.locator(".share-code").count(), 0);
   const h = readings[0];
   await req(
     "measurements/" + h.id,
@@ -238,6 +266,15 @@ try {
     .click();
   await worker.getByText("小程序测试长者", { exact: true }).click();
   await worker.getByText("联系与服务", { exact: true }).waitFor();
+  assert.equal(
+    (
+      await worker.request.get(base + "/api/share/" + person.id, {
+        headers: { "X-Community": String(site) },
+      })
+    ).status(),
+    403,
+  );
+  assert.equal(await worker.getByText("家属二维码").count(), 0);
   assert.equal(await worker.getByText("最新监测", { exact: true }).count(), 0);
   assert.equal(
     (
@@ -282,10 +319,49 @@ try {
     ).status(),
     200,
   );
-  await req("share/" + person.id, {}, "DELETE", site);
+  await click("停用二维码");
+  await confirm();
+  await page.getByText("生成二维码").waitFor();
+  assert.equal((await req("share/" + person.id, null, "GET", site)).url, "");
   await family.reload();
   await family.getByText(/二维码已失效/).waitFor();
   assert.equal(await family.getByText("126/80", { exact: true }).count(), 0);
+
+  // The deployed server has no GET route, and its POST omits the name.
+  const sharePath = "share/" + person.id;
+  let issued = 0;
+  await page.route("**/api/" + sharePath, async (route) => {
+    const method = route.request().method();
+    if (method === "GET")
+      return route.fulfill({
+        status: 404,
+        contentType: "text/plain",
+        body: "404 page not found\n",
+      });
+    if (method !== "POST") return route.continue();
+    issued++;
+    const response = await route.fetch();
+    const { url, devices, localOnly } = await response.json();
+    return route.fulfill({ response, json: { url, devices, localOnly } });
+  });
+  await page.reload();
+  const openCode = page.getByText("查看或生成二维码", { exact: true });
+  await openCode.waitFor();
+  assert.equal(issued, 0, "opening the page must not reactivate a stopped code");
+  await openCode.click();
+  await image.evaluate((img) => img.decode());
+  await page.locator(".section-title").filter({ hasText: person.name }).waitFor();
+  await fill("使用人", "旧版接口测试");
+  await click("生成一次性授权码");
+  await page.locator(".share-code").waitFor();
+  await click("撤销");
+  await confirm();
+  await page.getByText("暂无授权设备").waitFor();
+  assert.equal(issued, 1, "device changes must not issue another QR code");
+  await click("停用二维码");
+  await confirm();
+  await openCode.waitFor();
+  assert.equal((await req(sharePath, null, "GET", site)).url, "");
   assert.deepEqual(errors, []);
   console.log(
     "Miniapp live login, profile, tags, record, measurement, family binding, sharing, revocation, mobile layout passed",

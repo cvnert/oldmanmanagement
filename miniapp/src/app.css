@@ -960,3 +960,27 @@ html {
   left: 50%;
   transform: translate(-50%, -50%);
 }
+.share-qr {
+  display: block;
+  width: 216px;
+  height: 216px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.share-code {
+  display: block;
+  color: #006b59;
+  text-align: center;
+  font: bold 21px monospace;
+  letter-spacing: 2px;
+  margin: 14px 0;
+}
+.share-device {
+  padding: 12px 0;
+  border-top: 1px solid #e6efeb;
+  overflow-wrap: anywhere;
+}
+.share-stop.btn {
+  background: #fff2ef;
+  color: #aa3926;
+}

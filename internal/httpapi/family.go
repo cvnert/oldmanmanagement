@@ -30,18 +30,31 @@ func (s server) share(w http.ResponseWriter, r *http.Request) {
 		send(w, map[string]bool{"ok": true})
 		return
 	}
-	token, err := family.Issue(r.Context(), s.db, s.user.Site, id)
-	if err != nil {
-		dbError(w, err)
-		return
+	if r.Method == http.MethodPost {
+		if _, err := family.Issue(r.Context(), s.db, s.user.Site, id); err != nil {
+			dbError(w, err)
+			return
+		}
 	}
+	var name, token string
 	var devices json.RawMessage
-	err = s.db.QueryRow(r.Context(), "SELECT coalesce(json_agg(json_build_object('id',id,'label',label,'paired',paired) ORDER BY id),'[]') FROM community.devices WHERE resident=$1 AND expires>now()", id).Scan(&devices)
+	err := s.db.QueryRow(r.Context(), `SELECT p.name, coalesce(p.token,''),
+		coalesce((SELECT json_agg(json_build_object('id',id,'label',label,'paired',paired) ORDER BY id)
+		FROM community.devices WHERE resident=p.id AND expires>now()),'[]')
+		FROM community.residents p WHERE p.id=$1 AND p.site=$2`, id, s.user.Site).Scan(&name, &token, &devices)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "未找到档案")
+		return
+	}
 	if err != nil {
 		dbError(w, err)
 		return
 	}
-	send(w, map[string]any{"devices": devices, "url": s.origin + "/family#" + token, "localOnly": s.localOnly})
+	url := ""
+	if token != "" {
+		url = s.origin + "/family#" + token
+	}
+	send(w, map[string]any{"name": name, "devices": devices, "url": url, "localOnly": s.localOnly})
 }
 
 func (s server) devices(w http.ResponseWriter, r *http.Request) {

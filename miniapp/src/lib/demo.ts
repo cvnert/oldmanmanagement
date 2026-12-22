@@ -122,9 +122,15 @@ function initial(): State {
   };
 }
 let state: State | undefined;
+const shares = new Map<
+  number,
+  { url: string; devices: { id: number; label: string; paired: boolean }[] }
+>();
+let deviceId = 0;
 export function startDemo(mode: Session["mode"]) {
   clearSession();
   state = initial();
+  shares.clear();
   setSession({
     mode,
     demo: true,
@@ -154,6 +160,36 @@ export function demoRequest(path: string, method: string, body: any): any {
     s.mode === "family"
       ? [1]
       : d.people.filter((p) => p.site === s.site).map((p) => p.id);
+  const share = /^share\/(\d+)$/.exec(path);
+  if (share || path === "devices") {
+    const resident = Number(share?.[1] ?? body.resident);
+    if (s.mode !== "staff" || !ids.includes(resident))
+      throw new Error("无权管理此二维码");
+    if (share) {
+      if (method === "DELETE") return shares.delete(resident);
+      if (method === "POST" && !shares.has(resident))
+        shares.set(resident, {
+          url: "https://example.invalid/family#demo-" + Date.now(),
+          devices: [],
+        });
+      return {
+        name: d.people.find((p) => p.id === resident)?.name,
+        url: "",
+        devices: [],
+        ...shares.get(resident),
+        localOnly: true,
+      };
+    }
+    const info = shares.get(resident);
+    if (!info) throw new Error("请先生成二维码");
+    if (body.id) {
+      info.devices = info.devices.filter((d) => d.id !== body.id);
+      return true;
+    }
+    const id = ++deviceId;
+    info.devices = [...info.devices, { id, label: body.label, paired: false }];
+    return { id, code: "DEMO" + String(id).padStart(8, "0") };
+  }
   const allowed = (p: any) => ids.includes(p.resident);
   const p = d.people.find((p) => p.id === Number(body?.resident));
   const b: Board = {

@@ -334,7 +334,7 @@ export function useLoad<T>(loader: () => Promise<T>) {
     refresh();
   });
   usePullDownRefresh(refresh);
-  return { data, error, loading, refresh };
+  return { data, setData, error, loading, refresh };
 }
 export function Status({
   error,

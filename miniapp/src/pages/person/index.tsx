@@ -6,6 +6,7 @@ import {
   Section,
   Status,
   useLoad,
+  ButtonX,
   PersonAvatar,
   Chips,
   Empty,
@@ -85,6 +86,14 @@ export default function Person() {
               <View className="profile-line">
                 <Icon name="pin" size={15} />
                 {p.living}
+              </View>
+            )}
+            {!fam && !data.limited && (
+              <View className="actions">
+                <ButtonX muted onClick={() => open("share", { id: p.id })}>
+                  <Icon name="scan" size={18} />
+                  家属二维码
+                </ButtonX>
               </View>
             )}
           </View>
