@@ -72,6 +72,7 @@ func run() error {
 		slog.Info("数据库迁移完成")
 		return nil
 	}
+	go httpapi.RunSafety(ctx, db)
 	srv := &http.Server{
 		Addr:              c.Address,
 		Handler:           httpapi.New(db, c),

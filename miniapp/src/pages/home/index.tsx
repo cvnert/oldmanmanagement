@@ -1,3 +1,4 @@
+import Safety from "../../components/Safety";
 import { View, Text, Image, Picker } from "@tarojs/components";
 import {
   Page,
@@ -82,6 +83,7 @@ export default function Home() {
       }
     >
       <Status {...{ error, loading }} retry={refresh} />
+      {data && !s?.demo && <Safety key={s?.site || s?.token} />}
       {data && (
         <>
           <View className="hero">

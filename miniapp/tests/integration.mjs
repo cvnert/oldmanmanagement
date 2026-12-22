@@ -151,6 +151,11 @@ try {
   await click("生成一次性授权码");
   const code = await page.locator(".share-code").innerText();
   assert.equal(code.length, 12);
+  const issuedDevices = (await req("share/" + person.id, null, "GET", site)).devices;
+  await req("safety", {
+    resident: person.id, enabled: true, deadline: "10:00",
+    personal: issuedDevices.find(d => d.label === "小程序家属测试").id,
+  }, "POST", site);
   const family = await browser.newPage({
     viewport: { width: 390, height: 844 },
   });
@@ -169,6 +174,10 @@ try {
     .fill(code);
   await family.getByText("验证并进入", { exact: true }).click();
   await family.getByText("我的照护", { exact: true }).waitFor();
+  await family.getByText("我很平安", { exact: true }).click();
+  await family.locator(".safe-row").getByText(/本人签到/).first().waitFor();
+  await family.getByText("平安守护", { exact: true }).click();
+  await family.locator(".safe-grid .safe-ok").waitFor();
   await family
     .locator(".bottom-nav")
     .getByText("健康", { exact: true })

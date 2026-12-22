@@ -89,6 +89,7 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Token, Code, Mode string
 		Command           planning.Command
+		Safety            safetyInput
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "请重新扫码")
@@ -145,6 +146,14 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 	p.Owner = fmt.Sprintf("device:%d", device)
 	var result any
 	switch in.Mode {
+	case "subscribeSafety":
+		err = subscribeSafety(ctx, tx, device, in.Safety.LoginCode)
+		result = true
+	case "safety":
+		result, err = safetyList(ctx, p, device)
+	case "checkin":
+		err = safetyChange(ctx, p, in.Safety, device)
+		result = true
 	case "logout":
 		_, err = tx.Exec(ctx, "DELETE FROM community.devices WHERE id=$1 AND resident=$2", device, p.Resident)
 		result = true

@@ -1,3 +1,5 @@
+import Safety from "./Safety";
+import { ShieldCheck } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import {
   Users,
@@ -203,10 +205,13 @@ export function Portal({ Staff, Brand }) {
       navigate("工作台");
       refresh();
     };
+    const safety = (e) => navigate("平安守护", e.detail);
+    window.addEventListener("open-safety", safety);
     window.addEventListener("open-person", show);
     window.addEventListener("refresh-login", reset);
 
     return () => {
+      window.removeEventListener("open-safety", safety);
       window.removeEventListener("open-person", show);
       window.removeEventListener("refresh-login", reset);
     };
@@ -235,14 +240,18 @@ export function Portal({ Staff, Brand }) {
   const site = sites.find((s) => s.id === Number(sessionStorage.community));
   const admin = ["root", "admin"].includes(site?.role);
   const worker = site?.role === "caregiver";
-  const current = worker ? "工作人员工作台" : page;
+  const current = worker && page !== "平安守护" ? "工作人员工作台" : page;
   const tabs = worker
-    ? [["工作人员工作台", CalendarClock]]
+    ? [
+        ["工作人员工作台", CalendarClock],
+        ["平安守护", ShieldCheck],
+      ]
     : [
         ["工作台", LayoutDashboard],
         ["长者档案", Users],
         ["服务记录", ClipboardList],
         ["提醒预约", CalendarClock],
+        ["平安守护", ShieldCheck],
         ...(admin ? [["系统管理", Settings]] : []),
       ];
   const logout = async () => {
@@ -347,7 +356,9 @@ export function Portal({ Staff, Brand }) {
         <React.Fragment
           key={user.id + "-" + site.id + "-" + site.role + "-" + page}
         >
-          {worker || page === "提醒预约" ? (
+          {page === "平安守护" ? (
+            <Safety worker={worker} initial={initial} />
+          ) : worker || page === "提醒预约" ? (
             <Plan
               initialResident={worker ? undefined : initial}
               admin={admin}

@@ -113,6 +113,13 @@ try {
   await click("确认导入 2 份档案");
   await saved();
   await page.locator(".person").filter({ hasText: "界面导入乙" }).waitFor();
+  await click("平安设置");
+  await page.getByRole("dialog").getByRole("switch").click();
+  await page.getByRole("dialog").locator('input[type="time"]').fill("00:00");
+  await page.getByRole("dialog").getByRole("button", {name:/保.*存/}).click();
+  await saved();
+  await page.locator("tbody").getByText("超时待核实").first().waitFor();
+  await click("长者档案");
   await click("新增长者");
   await fill("name", "测试长者");
   await fill("age", "70");

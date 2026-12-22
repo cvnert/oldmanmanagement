@@ -57,6 +57,15 @@ export default function Profile({ p, open }) {
       </div>
       {!readOnly && (
         <div className="actions">
+          <Button
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent("open-safety", { detail: p.id }),
+              )
+            }
+          >
+            平安设置
+          </Button>
           <Button onClick={() => open("编辑档案")} icon={<Pencil size={16} />}>
             编辑档案
           </Button>
