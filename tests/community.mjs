@@ -1,4 +1,5 @@
 import { planning } from "./planning.mjs";
+import { familySafety } from "./family-safety.mjs";
 import { chromium } from "playwright-core";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
@@ -214,6 +215,7 @@ try {
     "13800009999",
   ]);
   assert.equal(await phone.locator(".profile button").count(), 0);
+  await familySafety(page, phone);
   await page.keyboard.press("Escape");
   await click("查看趋势与历史记录");
   if (process.env.ANYI_PREVIEW) {

@@ -1,5 +1,11 @@
 import Taro from "@tarojs/taro";
-import { session, setSession, clearSession } from "./session";
+import {
+  session,
+  setSession,
+  clearSession,
+  sessionRevision,
+  expireSession,
+} from "./session";
 import { demoRequest } from "./demo";
 import type { Board, Command, Family, Person, Entry, Session } from "./types";
 declare const API_BASE: string;
@@ -22,6 +28,7 @@ export async function api<T = any>(
 ): Promise<T> {
   const s = session();
   if (s?.demo) return demoRequest(path, method, body) as T;
+  const requestRevision = sessionRevision();
   const native = process.env.TARO_ENV === "weapp";
   const jars: Record<string, string> =
     Taro.getStorageSync("anyi_mini_cookies") || {};
@@ -75,7 +82,11 @@ export async function api<T = any>(
       0,
     );
   }
-  if (native) {
+  if (r.statusCode === 401 && path !== "login") {
+    // Keep the API error available if navigation fails.
+    await expireSession(requestRevision).catch(() => {});
+  }
+  if (native && r.statusCode !== 401 && sessionRevision() === requestRevision) {
     const headers = r.header || {};
     const cookieHeader = Object.entries(headers).find(
       ([name]) => name.toLowerCase() === "set-cookie",

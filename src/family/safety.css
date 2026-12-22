@@ -1,0 +1,24 @@
+.familySafety {
+  margin-bottom: 16px;
+  border-color: #d5e9e4;
+  border-radius: 18px;
+}
+.familySafety .ant-card-head { min-height: 54px; padding-inline: 18px; }
+.familySafety .ant-card-body { padding: 18px; }
+.familySafetyTitle, .familySafetyDone, .familySafetyToday {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.familySafetyTitle { color: var(--green); }
+.familySafetyToday { justify-content: space-between; flex-wrap: wrap; margin-bottom: 4px; }
+.familySafetyHint { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+.familySafetyDone { padding: 14px; border-radius: 10px; background: var(--soft); color: var(--green); flex-wrap: wrap; }
+.familySafetyToggle { margin-top: 12px; padding-left: 0; }
+.familySafetyHistory { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 16px; }
+.familySafetyCalendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 12px 0; text-align: center; }
+.familySafetyCalendar span { font-size: 12px; color: var(--muted); }
+.familySafetyCalendar button { min-height: 36px; border-radius: 8px; }
+.familySafetyCalendar button:disabled { color: #9aa8ac; cursor: default; }
+.familySafetyCalendar button.confirmed { background: var(--soft); color: var(--green); font-weight: 600; }
+.familySafetyCalendar button[aria-pressed="true"] { outline: 2px solid var(--green); outline-offset: -2px; }

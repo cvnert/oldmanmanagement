@@ -314,20 +314,24 @@ try {
     ).status(),
     401,
   );
+  await family.reload();
+  await family.getByText("验证并进入", { exact: true }).waitFor();
+  assert.equal(
+    await family.getByPlaceholder("粘贴工作人员提供的链接").locator("input").inputValue(),
+    token,
+  );
+  assert.equal(await family.evaluate(() => localStorage.getItem("anyi_mini_session")), null);
   const replacement = await req(
     "devices",
     { resident: person.id, label: "重新授权测试" },
     "POST",
     site,
   );
-  assert.equal(
-    (
-      await family.request.post(base + "/api/family", {
-        data: { token, code: replacement.code },
-      })
-    ).status(),
-    200,
-  );
+  await family.getByPlaceholder("12 位授权码").locator("input").fill(replacement.code);
+  await family.getByText("验证并进入", { exact: true }).click();
+  await family.getByText("我的照护", { exact: true }).waitFor();
+  await family.locator(".bottom-nav").getByText("健康", { exact: true }).click();
+  await family.getByText("126/80", { exact: true }).first().waitFor();
   await click("停用二维码");
   await confirm();
   await page.getByText("生成二维码").waitFor();
@@ -371,6 +375,18 @@ try {
   await confirm();
   await openCode.waitFor();
   assert.equal((await req(sharePath, null, "GET", site)).url, "");
+  // Simulate a revoked staff session while the protected page is open.
+  await worker.context().clearCookies();
+  await worker.reload();
+  await worker.getByText("工作人员登录", { exact: true }).waitFor();
+  assert.equal(await worker.locator(".bottom-nav").count(), 0);
+  assert.equal(await worker.evaluate(() => localStorage.getItem("anyi_mini_session")), null);
+  await worker.getByPlaceholder("工作人员账号").locator("input").fill("test.mini.worker");
+  await worker.getByPlaceholder("登录密码").locator("input").fill("wrong-password");
+  await worker.getByText("登录工作台", { exact: true }).click();
+  await worker.locator(".error-box").waitFor();
+  assert.equal(await worker.getByPlaceholder("工作人员账号").locator("input").inputValue(), "test.mini.worker");
+  assert.equal(await worker.getByText("工作人员登录", { exact: true }).count(), 1);
   assert.deepEqual(errors, []);
   console.log(
     "Miniapp live login, profile, tags, record, measurement, family binding, sharing, revocation, mobile layout passed",
