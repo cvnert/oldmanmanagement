@@ -1,3 +1,5 @@
+import { shareAppMessage } from "../../lib/share";
+import { useShareAppMessage } from "@tarojs/taro";
 import { useState } from "react";
 import { View, Text } from "@tarojs/components";
 import {
@@ -14,6 +16,7 @@ import {
 import { api, staff, family } from "../../lib/api";
 import { session, clearSession, open } from "../../lib/session";
 export default function Profile() {
+  useShareAppMessage(shareAppMessage);
   const s = session(),
     fam = s?.mode === "family";
   const [busy, setBusy] = useState(false),

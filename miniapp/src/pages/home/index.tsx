@@ -1,3 +1,5 @@
+import { shareAppMessage } from "../../lib/share";
+import { useShareAppMessage } from "@tarojs/taro";
 import Safety from "../../components/Safety";
 import { View, Text, Image, Picker } from "@tarojs/components";
 import {
@@ -16,6 +18,7 @@ import type { Summary } from "../../lib/types";
 import { today, stamp } from "../../lib/time";
 import lake from "../../assets/lake.jpg";
 export default function Home() {
+  useShareAppMessage(shareAppMessage);
   const { data, error, loading, refresh } = useLoad(async () => {
     if (session()?.mode === "family") {
       const [f, b] = await Promise.all([family(), board()]);

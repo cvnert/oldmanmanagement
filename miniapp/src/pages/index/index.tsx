@@ -1,6 +1,7 @@
+import { shareAppMessage, shareTimeline } from "../../lib/share";
 import { useState } from "react";
 import { View, Text, Image, Input } from "@tarojs/components";
-import Taro, { useDidShow } from "@tarojs/taro";
+import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from "@tarojs/taro";
 import { ButtonX, ErrorBox, Icon } from "../../components/UI";
 import { login } from "../../lib/api";
 import { session, open } from "../../lib/session";
@@ -9,6 +10,8 @@ import logo from "../../assets/logo.png";
 import lake from "../../assets/lake.jpg";
 declare const DEMO_ENABLED: boolean;
 export default function Index() {
+  useShareAppMessage(shareAppMessage);
+  useShareTimeline(shareTimeline);
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
     [busy, setBusy] = useState(false),
