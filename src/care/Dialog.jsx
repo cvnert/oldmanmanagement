@@ -185,20 +185,45 @@ function Share({ p, done }) {
 
   const [label, setLabel] = useState("");
   const [code, setCode] = useState("");
-  async function authorize(id) {
+  const [invitation, setInvitation] = useState();
+  const [personal, setPersonal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!invitation) return;
+    const timeout = setTimeout(
+      () => setInvitation(null),
+      Math.max(0, invitation.until - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [invitation]);
+  async function authorize(id, invite = false) {
+    if (busy) return;
+    setBusy(true);
+    const until = Date.now() + 900000;
     try {
       const result = await api("devices", "POST", {
         resident: p.id,
         label,
         id,
+        invite,
+        personal: invite && personal,
       });
+      if (invite && result.invite) {
+        const image =
+          result.miniCode ||
+          (await QRCode.toDataURL(result.url, { width: 640, margin: 4 }));
+        setInvitation({ image, mini: !!result.miniCode, label, until });
+      }
+      setPersonal(false);
       setCode(result.code || "");
       setLabel("");
       setError("");
-      const fresh = await api(path, "POST", {});
+      const fresh = await api(path);
       setShare((prev) => ({ ...prev, devices: fresh.devices }));
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusy(false);
     }
   }
   const path = "share/" + p.id;
@@ -225,6 +250,70 @@ function Share({ p, done }) {
       </h3>
       {share ? (
         <>
+          <div className="pairControls">
+            <Input
+              aria-label="设备使用人"
+              placeholder="使用人，如本人、女儿小李"
+              maxLength={32}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </div>
+          {share.invitations && (
+            <>
+              <Checkbox
+                checked={personal}
+                onChange={(e) => {
+                  setPersonal(e.target.checked);
+                  setLabel(e.target.checked ? "本人" : "");
+                }}
+              >
+                长者本人设备
+              </Checkbox>
+              <Button
+                type="primary"
+                loading={busy}
+                disabled={!label.trim()}
+                onClick={() => authorize(undefined, true)}
+              >
+                生成专属邀请
+              </Button>
+              <Modal
+                open={!!invitation}
+                title={invitation?.label + " · 专属邀请"}
+                footer={null}
+                onCancel={() => setInvitation(null)}
+                destroyOnHidden
+              >
+                {invitation && (
+                  <div style={{ textAlign: "center" }}>
+                    <img
+                      width={260}
+                      src={invitation.image}
+                      alt="一次性绑定邀请"
+                    />
+                    <p>
+                      {invitation.mini
+                        ? "微信扫一扫，确认绑定小程序"
+                        : "小程序内扫码可绑定小程序，微信扫一扫可绑定网页版"}
+                    </p>
+                    <p>
+                      15
+                      分钟内仅可使用一次，请仅向核实过身份的本人或家属出示。关闭窗口不会撤销邀请。
+                    </p>
+                  </div>
+                )}
+              </Modal>
+            </>
+          )}
+          <p>备用方式 · 固定二维码和授权码</p>
+          <Button
+            disabled={busy || personal || !label.trim()}
+            onClick={() => authorize()}
+          >
+            生成授权码
+          </Button>
+
           <img src={share.qr} width={238} alt={p.name + "的家属二维码"} />
           <strong>
             {share.localOnly
@@ -252,18 +341,6 @@ function Share({ p, done }) {
               href={share.qr}
             >
               保存二维码
-            </Button>
-          </div>
-          <div className="pairControls">
-            <Input
-              aria-label="设备使用人"
-              placeholder="使用人，如本人、女儿小李"
-              maxLength={32}
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-            <Button disabled={!label.trim()} onClick={() => authorize()}>
-              生成授权码
             </Button>
           </div>
           {code && (

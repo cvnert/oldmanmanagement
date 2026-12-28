@@ -84,7 +84,31 @@ try {
   await click("保存");
   await page.getByText("小程序录入走访", { exact: true }).waitFor();
   await click("家属二维码");
-  await click("生成二维码");
+  await fill("使用人", "扫码测试");
+  await click("生成专属邀请");
+  await page.getByText("确定",{exact:true}).filter({visible:true}).click();
+  const inviteImage=page.locator(".share-qr img");
+  await inviteImage.evaluate(img=>img.decode());
+  const bitmap=PNG.sync.read(await inviteImage.screenshot());
+  const invitation=jsQR(new Uint8ClampedArray(bitmap.data),bitmap.width,bitmap.height);
+  assert.ok(invitation?.data.includes("#invite="));
+  const invite=invitation.data.split("#invite=")[1];
+  const guest=await browser.newPage();
+  guest.setDefaultTimeout(8000);
+  await guest.goto(base+"/app/#/pages/bind/index?invite="+invite);
+  await guest.getByText("确认绑定",{exact:true}).click();
+  await guest.getByText("我的照护",{exact:true}).waitFor();
+  const replay=await guest.request.post(base+"/api/family",{data:{mode:"redeem",invite}});
+  assert.equal(replay.status(),410);
+  await guest.close();
+  await click("撤销");
+  await page.getByText("确定",{exact:true}).filter({visible:true}).click();
+  await page.getByText("暂无授权设备").waitFor();
+  const self = await req("devices",{resident:person.id,label:"本人",invite:true,personal:true},"POST",site);
+  const revoked = await req("devices",{resident:person.id,id:self.id},"POST",site);
+  assert.equal(revoked,true);
+  assert.equal((await page.request.post(base+"/api/family",{data:{mode:"redeem",invite:self.invite}})).status(),410);
+  await click("使用旧二维码和授权码");
   const image = page.locator(".share-qr img");
   await image.evaluate((img) => img.decode());
   const png = PNG.sync.read(await image.screenshot());
@@ -106,6 +130,10 @@ try {
     (await req("share/" + person.id, null, "GET", site)).devices.length,
     0,
   );
+  await req("plan", {
+    action: "service", name: "上门关怀", minutes: 30,
+    description: "测试服务", enabled: true,
+  }, "POST", site);
   const service = await req(
     "plan",
     {
@@ -162,6 +190,7 @@ try {
   family.on("pageerror", (e) => errors.push(e.message));
   await family.goto(base + "/app/");
   await family.getByText("扫码或授权进入", { exact: true }).click();
+  await family.getByText("已有链接和授权码",{exact:true}).click();
   await family
     .locator(".field")
     .filter({ hasText: "家属链接或访问码" })
@@ -229,6 +258,8 @@ try {
     .filter({ has: family.getByText("服务项目", { exact: true }) })
     .locator("taro-picker-core")
     .click();
+  await family.getByText("小程序关怀服务", { exact: true }).first().waitFor();
+  assert.equal(await family.getByText("上门关怀", { exact: true }).count(), 0);
   await family
     .getByText("确定", { exact: true })
     .filter({ visible: true })

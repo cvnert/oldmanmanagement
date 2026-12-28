@@ -62,6 +62,10 @@ export default function Edit() {
     return { ...d, board: undefined, measurement };
   });
   const people = data?.board?.people || data?.people || [];
+  const services = (data?.board?.services || []).filter(
+    (s) => s.enabled && !/上\s*门/.test(s.name + " " + s.description),
+  );
+  const selectedService = services.find((s) => s.id === Number(values.service));
   function change(k: string, v: string) {
     setValues((old) => ({ ...old, [k]: v }));
     setIssue(undefined);
@@ -115,7 +119,7 @@ export default function Edit() {
     setWorkers(undefined);
   }, [data]);
   async function findWorkers() {
-    if (!values.service || !values.starts) {
+    if (!selectedService || !values.starts) {
       setIssue(new Error("请先选择服务项目和时间"));
       return;
     }
@@ -124,7 +128,7 @@ export default function Edit() {
     setWorkers(undefined);
     try {
       const list = await available({
-        service: Number(values.service),
+        service: selectedService.id,
         starts: values.starts,
       });
       setWorkers(list);
@@ -221,7 +225,7 @@ export default function Edit() {
         if (values.starts <= time()) throw new Error("预约时间应晚于当前时间");
         if (
           !resident ||
-          !values.service ||
+          !selectedService ||
           !values.worker ||
           !values.address?.trim()
         )
@@ -229,7 +233,7 @@ export default function Edit() {
         await plan({
           action: "book",
           resident,
-          service: Number(values.service),
+          service: selectedService.id,
           worker: Number(values.worker),
           starts: values.starts,
           address: values.address.trim(),
@@ -283,7 +287,9 @@ export default function Edit() {
       back
     >
       <Status {...{ error, loading }} retry={refresh} />
-      {data && (
+      {data && type === "booking" && !services.length ? (
+        <View className="card">当前社区暂无可预约的服务项目</View>
+      ) : data && (
         <View className="card form-card">
           {!["person", "finish"].includes(type) && (
             <Choice
@@ -376,25 +382,9 @@ export default function Edit() {
             <>
               <Choice
                 label="服务项目"
-                value={
-                  data.board?.services.find(
-                    (s) => s.id === Number(values.service),
-                  )?.name || ""
-                }
-                options={
-                  data.board?.services
-                    .filter((s) => s.enabled)
-                    .map((s) => s.name) || []
-                }
-                onChange={(name) =>
-                  change(
-                    "service",
-                    String(
-                      data.board?.services.find((s) => s.name === name)?.id ||
-                        "",
-                    ),
-                  )
-                }
+                value={selectedService?.name || ""}
+                options={services.map((s) => s.name)}
+                onSelect={(index) => change("service", String(services[index].id))}
               />
               <DateTime
                 {...field("starts")}

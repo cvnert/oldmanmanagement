@@ -174,6 +174,25 @@ try {
     code.data,
     await page.locator(".qr a").first().getAttribute("href"),
   );
+  await page.getByLabel("设备使用人").fill("测试家属");
+  await click("生成专属邀请");
+  const single=await page.getByAltText("一次性绑定邀请").getAttribute("src");
+  const img=PNG.sync.read(Buffer.from(single.split(",")[1],"base64"));
+  const url=jsQR(img.data,img.width,img.height).data;
+  assert.ok(url.includes("#invite="));
+  const guest=await browser.newPage();
+  guest.setDefaultTimeout(4500);
+  await guest.goto(url);
+  await guest.getByRole("button",{name:"确认绑定"}).click();
+  await guest.waitForURL(code.data);
+  await guest.getByText("测试长者",{exact:true}).first().waitFor();
+  const logout = await guest.request.post(new URL("/api/family",url).href,{
+    data:{mode:"logout",token:new URL(code.data).hash.slice(1)}
+  });
+  assert.equal(logout.status(),200);
+  await guest.close();
+  await page.keyboard.press("Escape");
+  await page.getByAltText("一次性绑定邀请").waitFor({state:"hidden"});
   const response = phone.waitForResponse((r) =>
     r.url().endsWith("/api/family"),
   );

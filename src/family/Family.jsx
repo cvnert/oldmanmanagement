@@ -17,7 +17,38 @@ export default function Family() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  if (token.startsWith("invite="))
+    return <Invitation key={token} invite={token.slice(7)} />;
   return <Device key={token} token={token} />;
+}
+
+function Invitation({ invite }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function bind() {
+    setBusy(true);
+    try {
+      const res = await api("family", "POST", { mode: "redeem", invite });
+      if (!res.token) throw new Error("邀请无效");
+      location.replace(location.pathname + "#" + res.token);
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="family">
+      <Brand />
+      <h2>确认绑定此浏览器</h2>
+      <p>
+        仅在本人设备上确认。绑定后可查看长者共享资料。如需使用小程序，请改用小程序内扫码，勿重复绑定。
+      </p>
+      {error && <Alert type="error" message={error} />}
+      <Button type="primary" loading={busy} onClick={bind}>
+        确认绑定
+      </Button>
+    </main>
+  );
 }
 
 function Device({ token }) {

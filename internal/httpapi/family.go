@@ -54,13 +54,14 @@ func (s server) share(w http.ResponseWriter, r *http.Request) {
 	if token != "" {
 		url = s.origin + "/family#" + token
 	}
-	send(w, map[string]any{"name": name, "devices": devices, "url": url, "localOnly": s.localOnly})
+	send(w, map[string]any{"name": name, "invitations": true, "devices": devices, "url": url, "localOnly": s.localOnly})
 }
 
 func (s server) devices(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Resident, ID int
-		Label        string
+		Resident, ID     int
+		Invite, Personal bool
+		Label            string
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "请检查设备信息")
@@ -78,6 +79,10 @@ func (s server) devices(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "请填写使用人")
 		return
 	}
+	if in.Invite {
+		s.invite(w, r, in.Resident, in.Label, in.Personal)
+		return
+	}
 	code := rand.Text()[:12]
 	var id int
 	err := s.db.QueryRow(ctx, `INSERT INTO community.devices(resident,label,secret,expires)
@@ -87,12 +92,16 @@ func (s server) devices(w http.ResponseWriter, r *http.Request) {
 
 func (s server) family(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Token, Code, Mode string
-		Command           planning.Command
-		Safety            safetyInput
+		Token, Code, Mode, Invite string
+		Command                   planning.Command
+		Safety                    safetyInput
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "请重新扫码")
+		return
+	}
+	if in.Mode == "redeem" {
+		s.redeem(w, r, in.Invite)
 		return
 	}
 	ctx := r.Context()
@@ -123,7 +132,7 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 				dbError(w, err)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: key, Value: secret, Path: "/api/family", MaxAge: 180 * 86400, Secure: strings.HasPrefix(s.origin, "https://"), HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			s.deviceCookie(w, p.Resident, secret)
 			send(w, true)
 			return
 		}
@@ -173,4 +182,9 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: key, Value: "", Path: "/api/family", MaxAge: -1, Secure: strings.HasPrefix(s.origin, "https://"), HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	}
 	respondPlan(w, result, err)
+}
+
+func (s server) deviceCookie(w http.ResponseWriter, resident int, secret string) {
+	key := fmt.Sprintf("anyi_device_%d", resident)
+	http.SetCookie(w, &http.Cookie{Name: key, Value: secret, Path: "/api/family", MaxAge: 180 * 86400, Secure: strings.HasPrefix(s.origin, "https://"), HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }

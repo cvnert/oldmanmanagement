@@ -18,7 +18,6 @@ type Row = Day & {
 const pending = ["超时待核实", "跟进中", "待签到"];
 const results = [
   "电话确认",
-  "上门确认",
   "家属确认",
   "无法联系",
   "需要协助",

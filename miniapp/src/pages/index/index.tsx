@@ -86,7 +86,7 @@ export default function Index() {
           扫码或授权进入
           <Icon name="scan" size={20} />
         </ButtonX>
-        <Text className="login-help">首次使用请向社区工作人员索取授权码</Text>
+        <Text className="login-help">首次使用请向工作人员领取专属邀请码</Text>
       </View>
       {DEMO_ENABLED && (
         <View className="demo-entry">

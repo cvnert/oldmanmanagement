@@ -1,6 +1,7 @@
-import { Canvas, Image, Text, View } from "@tarojs/components";
-import Taro from "@tarojs/taro";
-import { useMemo, useRef, useState } from "react";
+import { Button, Switch, Canvas, Image, Text, View } from "@tarojs/components";
+import { shareAppMessage } from "../../lib/share";
+import Taro, { useShareAppMessage } from "@tarojs/taro";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ButtonX,
   Field,
@@ -18,10 +19,19 @@ import { makeQR, saveQR } from "./qr";
 type Device = { id: number; label: string; paired: boolean };
 type Share = {
   legacy?: boolean;
+  invitations?: boolean;
   name: string;
   url: string;
   localOnly: boolean;
   devices: Device[];
+};
+type Invitation = {
+  id: number;
+  invite: string;
+  url: string;
+  miniCode: string;
+  until: number;
+  label: string;
 };
 type Grant = { id: number; code: string };
 
@@ -29,6 +39,20 @@ export default function FamilyShare() {
   const [resident] = useState(() => Number(params().id));
   const path = "share/" + resident;
   const [label, setLabel] = useState("");
+  const [personal, setPersonal] = useState(false);
+  const [invitation, setInvitation] = useState<Invitation>();
+  useEffect(() => {
+    if (!invitation) return;
+    const timer = setTimeout(
+      () => {
+        setInvitation(undefined);
+        Taro.showToast({ title: "邀请已过期，请重新生成", icon: "none" });
+      },
+      Math.max(0, invitation.until - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [invitation]);
+  const [legacy, setLegacy] = useState(false);
   const [issued, setGrant] = useState<Grant>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -63,6 +87,50 @@ export default function FamilyShare() {
   const grant = info?.devices.some((d) => d.id === issued?.id && !d.paired)
     ? issued
     : undefined;
+  const active =
+    invitation && info?.devices.some((d) => d.id === invitation.id && !d.paired)
+      ? invitation
+      : undefined;
+  const image = useMemo(
+    () => active?.miniCode || (active ? makeQR(active.url).src : ""),
+    [active],
+  );
+  useShareAppMessage((event) => {
+    const card = shareAppMessage();
+    if (event.from !== "button" || !active || Date.now() >= active.until)
+      return card;
+    return {
+      ...card,
+      title: "巷口有牵挂｜专属绑定邀请，请勿转发",
+      path: "/pages/bind/index?invite=" + active.invite,
+    };
+  });
+  async function invite() {
+    if (!info || !label.trim()) return;
+    if (
+      !info.url &&
+      !(await confirm(
+        "开启家属访问",
+        "生成邀请将启用该长者的家属二维码，确认继续？",
+      ))
+    )
+      return;
+    const until = Date.now() + 900000;
+    const result = await api<Invitation>("devices", "POST", {
+      resident,
+      label: label.trim(),
+      invite: true,
+      personal,
+    });
+    if (!result.invite) {
+      await refresh();
+      throw new Error("服务端尚未升级，请使用备用授权码");
+    }
+    setInvitation({ ...result, until, label: label.trim() });
+    setLabel("");
+    setPersonal(false);
+    await refresh();
+  }
   const qr = useMemo(() => (info?.url ? makeQR(info.url) : null), [info?.url]);
   async function run(action: () => Promise<unknown>) {
     if (lock.current) return;
@@ -126,6 +194,7 @@ export default function FamilyShare() {
     )
       return;
     await api("devices", "POST", { resident, id: device.id });
+    if (invitation?.id === device.id) setInvitation(undefined);
     if (grant?.id === device.id) setGrant(undefined);
     await updateDevices(info.devices.filter((d) => d.id !== device.id));
   }
@@ -138,6 +207,7 @@ export default function FamilyShare() {
     )
       return;
     await api(path, "DELETE", {});
+    setInvitation(undefined);
     setGrant(undefined);
     await refresh();
     setLabel("");
@@ -148,96 +218,170 @@ export default function FamilyShare() {
       <Status {...{ error, loading }} retry={refresh} />
       {info && (
         <>
-          <Section title={info.name}>
-            <Text className="sub">
-              家属在小程序首页选择「扫码或授权进入」，扫描下方二维码或粘贴链接。
-            </Text>
-            {session()?.demo ? (
-              <Text className="fine">仅供演示，无法实际绑定。</Text>
-            ) : (
-              info.url &&
-              info.localOnly && (
-                <Text className="fine">
-                  当前为本地链接，其他设备可能无法直接打开。
+          {!session()?.demo && info.invitations && (
+            <>
+              {!legacy && (
+                <Section title={info.name + " · 邀请绑定"}>
+                  {active && Date.now() < active.until ? (
+                    <>
+                      <Text className="name">{active.label} · 专属邀请</Text>
+                      <Image
+                        className="share-qr"
+                        mode="aspectFit"
+                        src={image}
+                      />
+                      <Text className="note">
+                        {active.miniCode
+                          ? "微信扫一扫，确认后进入小程序。"
+                          : "请在小程序内扫码绑定。微信扫一扫将绑定网页版。"}{" "}
+                      </Text>
+                      <Text className="fine">
+                        15
+                        分钟内仅可绑定一台设备。持码人可查看已共享资料，请核实身份，勿发群聊。
+                      </Text>
+                      {process.env.TARO_ENV === "weapp" && (
+                        <Button className="btn primary" openType="share">
+                          微信发送专属邀请
+                        </Button>
+                      )}
+                      <ButtonX muted onClick={() => setInvitation(undefined)}>
+                        邀请其他人
+                      </ButtonX>
+                    </>
+                  ) : (
+                    <>
+                      <View className="info-row">
+                        <Text>长者本人设备</Text>
+                        <Switch
+                          checked={personal}
+                          onChange={(e) => {
+                            setPersonal(e.detail.value);
+                            setLabel(e.detail.value ? "本人" : "");
+                          }}
+                        />
+                      </View>
+                      <Field
+                        label="使用人"
+                        value={label}
+                        onChange={setLabel}
+                        max={32}
+                        placeholder="如女儿、儿子"
+                      />
+                      <Text className="fine">
+                        核实身份后，面对面扫码或通过微信单独发送邀请。无需手输授权码。
+                      </Text>
+                      <ButtonX
+                        disabled={busy || !label.trim()}
+                        onClick={() => run(invite)}
+                      >
+                        生成专属邀请
+                      </ButtonX>
+                    </>
+                  )}
+                </Section>
+              )}
+              <ButtonX muted onClick={() => setLegacy(!legacy)}>
+                {legacy ? "收起备用方式" : "使用旧二维码和授权码"}
+              </ButtonX>
+            </>
+          )}
+          {(legacy || session()?.demo || !info.invitations) && (
+            <>
+              <Section title={info.name}>
+                <Text className="sub">
+                  家属在小程序首页选择「扫码或授权进入」，扫描下方二维码或粘贴链接。
                 </Text>
-              )
-            )}
-            {qr ? (
-              <>
-                <Image className="share-qr" mode="aspectFit" src={qr.src} />
-                {process.env.TARO_ENV === "weapp" && (
-                  <Canvas
-                    canvasId="family-qr"
-                    style={{
-                      position: "fixed",
-                      left: "-2000px",
-                      width: qr.size + "px",
-                      height: qr.size + "px",
-                    }}
-                  />
+                {session()?.demo ? (
+                  <Text className="fine">仅供演示，无法实际绑定。</Text>
+                ) : (
+                  info.url &&
+                  info.localOnly && (
+                    <Text className="fine">
+                      当前为本地链接，其他设备可能无法直接打开。
+                    </Text>
+                  )
                 )}
-                <View className="actions">
+                {qr ? (
+                  <>
+                    <Image className="share-qr" mode="aspectFit" src={qr.src} />
+                    {process.env.TARO_ENV === "weapp" && (
+                      <Canvas
+                        canvasId="family-qr"
+                        style={{
+                          position: "fixed",
+                          left: "-2000px",
+                          width: qr.size + "px",
+                          height: qr.size + "px",
+                        }}
+                      />
+                    )}
+                    <View className="actions">
+                      <ButtonX
+                        disabled={busy}
+                        onClick={() => run(() => saveQR(qr))}
+                      >
+                        保存二维码
+                      </ButtonX>
+                      <ButtonX
+                        muted
+                        disabled={busy}
+                        onClick={() =>
+                          run(() => Taro.setClipboardData({ data: info.url }))
+                        }
+                      >
+                        复制链接
+                      </ButtonX>
+                    </View>
+                  </>
+                ) : (
+                  <View className="actions">
+                    <ButtonX busy={busy} onClick={() => run(issue)}>
+                      {info.legacy ? "查看或生成二维码" : "生成二维码"}
+                    </ButtonX>
+                  </View>
+                )}
+              </Section>
+              {!!info.url && (
+                <Section title="首次绑定">
+                  <Field
+                    label="使用人"
+                    value={label}
+                    onChange={setLabel}
+                    placeholder="如长者的女儿"
+                    max={32}
+                  />
                   <ButtonX
-                    disabled={busy}
-                    onClick={() => run(() => saveQR(qr))}
+                    disabled={busy || !label.trim()}
+                    onClick={() => run(authorize)}
                   >
-                    保存二维码
+                    生成一次性授权码
                   </ButtonX>
-                  <ButtonX
-                    muted
-                    disabled={busy}
-                    onClick={() =>
-                      run(() => Taro.setClipboardData({ data: info.url }))
-                    }
-                  >
-                    复制链接
-                  </ButtonX>
-                </View>
-              </>
-            ) : (
-              <View className="actions">
-                <ButtonX busy={busy} onClick={() => run(issue)}>
-                  {info.legacy ? "查看或生成二维码" : "生成二维码"}
-                </ButtonX>
-              </View>
-            )}
-          </Section>
+                  {grant && (
+                    <>
+                      <Text className="share-code" selectable>
+                        {grant.code}
+                      </Text>
+                      <ButtonX
+                        muted
+                        disabled={busy}
+                        onClick={() =>
+                          run(() => Taro.setClipboardData({ data: grant.code }))
+                        }
+                      >
+                        复制授权码
+                      </ButtonX>
+                    </>
+                  )}
+                  <Text className="fine">
+                    授权码 15
+                    分钟内有效，仅可使用一次。请核实身份后单独交给家属。
+                  </Text>
+                </Section>
+              )}
+            </>
+          )}
           {!!info.url && (
             <>
-              <Section title="首次绑定">
-                <Field
-                  label="使用人"
-                  value={label}
-                  onChange={setLabel}
-                  placeholder="如长者的女儿"
-                  max={40}
-                />
-                <ButtonX
-                  disabled={busy || !label.trim()}
-                  onClick={() => run(authorize)}
-                >
-                  生成一次性授权码
-                </ButtonX>
-                {grant && (
-                  <>
-                    <Text className="share-code" selectable>
-                      {grant.code}
-                    </Text>
-                    <ButtonX
-                      muted
-                      disabled={busy}
-                      onClick={() =>
-                        run(() => Taro.setClipboardData({ data: grant.code }))
-                      }
-                    >
-                      复制授权码
-                    </ButtonX>
-                  </>
-                )}
-                <Text className="fine">
-                  授权码 15 分钟内有效，仅可使用一次。请核实身份后单独交给家属。
-                </Text>
-              </Section>
               <Section
                 title="家属设备"
                 action={<Link onClick={() => run(refreshDevices)}>刷新</Link>}
