@@ -175,6 +175,8 @@ func (p *storageProbe) wrap(next http.Handler) http.Handler {
 			probeError(w, 502, "云存储返回了非预期地址")
 			return
 		}
-		probeJSON(w, 200, map[string]any{"url": u.String(), "expires": started.Add(time.Minute).Unix()})
+		// Validate the destination without rewriting the provider's signed URL.
+		// URL.String can change escaping in filenames containing spaces and parentheses.
+		probeJSON(w, 200, map[string]any{"url": output.Files[0].URL, "expires": started.Add(time.Minute).Unix()})
 	})
 }

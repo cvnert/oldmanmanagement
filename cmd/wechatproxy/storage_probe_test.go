@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-const probeTestFile = "cloud://test-env.test-bucket/sample.mp4"
+const probeTestFile = "cloud://test-env.test-bucket/sample (1).mp4"
+const probeTestDownloadURL = "https://test-bucket.tcb.qcloud.la/sample (1).mp4?sign=provider%2Bopaque%3D&t=123"
 
 func TestStorageProbeAuthorizationAndCredentialIsolation(t *testing.T) {
 	for _, tc := range []struct {
@@ -55,7 +56,7 @@ func TestStorageProbeAuthorizationAndCredentialIsolation(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&input); err != nil || r.Method != "POST" || input.Env != "test-env" || len(input.Files) != 1 || input.Files[0].ID != probeTestFile || input.Files[0].Age != 60 {
 					t.Error("unexpected storage request")
 				}
-				_ = json.NewEncoder(w).Encode(map[string]any{"errcode": 0, "file_list": []any{map[string]any{"fileid": probeTestFile, "status": 0, "download_url": "https://test-bucket.tcb.qcloud.la/sample.mp4?test=1"}}})
+				_ = json.NewEncoder(w).Encode(map[string]any{"errcode": 0, "file_list": []any{map[string]any{"fileid": probeTestFile, "status": 0, "download_url": probeTestDownloadURL}}})
 			}))
 			defer cloud.Close()
 			p := storageProbe{upstream: auth.URL, env: "test-env", fileID: probeTestFile, authClient: auth.Client(), cloudClient: cloud.Client(), cloudEndpoint: cloud.URL, active: make(chan struct{}, 1)}
@@ -82,7 +83,7 @@ func TestStorageProbeAuthorizationAndCredentialIsolation(t *testing.T) {
 					URL     string `json:"url"`
 					Expires int64  `json:"expires"`
 				}
-				if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.URL == "" || result.Expires < time.Now().Unix()+55 || cloudCalls != 1 {
+				if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.URL != probeTestDownloadURL || result.Expires < time.Now().Unix()+55 || cloudCalls != 1 {
 					t.Fatal("invalid playback response")
 				}
 			}
