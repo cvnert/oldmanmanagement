@@ -8,7 +8,7 @@
 - 监听端口为 `8080`。
 - 环境变量 `UPSTREAM_URL` 为 `https://101.35.131.94`。
 - 健康检查可以使用 `GET /livez`，正常返回 204。
-- Dockerfile 位于本目录，构建上下文是项目根目录。
+- `Dockerfile.wechatproxy` 位于项目根目录，构建上下文也使用项目根目录。
 - 当前环境 ID 为 `anyi-prod-d1g1shpie807d2294`。
 - 容器规格为 0.25 核 CPU、0.5GB 内存，最少 1 个实例、最多 2 个实例。保留 1 个实例以减少冷启动等待。
 - 默认公网域名和内网域名入口关闭，小程序通过 `callContainer` 访问。公网出口开启，用于连接现有服务器。
@@ -26,10 +26,10 @@
 | 仓库 | `https://github.com/cvnert/oldmanmanagement` |
 | 分支 | `main` |
 | 构建上下文 | 仓库根目录 `.` |
-| Dockerfile 路径 | `deploy/wechatproxy/Dockerfile` |
+| Dockerfile 名称 | `Dockerfile.wechatproxy` |
 | 服务端口 | `8080` |
 
-仓库方式构建的是云托管转接服务。视频业务服务、数据库迁移和网页使用各自的部署流程。启用私有样片测试时，仍需设置上文的两个测试环境变量。
+控制台要求 Dockerfile 与目标目录同级，因此目标目录填写 `.`，Dockerfile 名称填写 `Dockerfile.wechatproxy`。仓库方式构建的是云托管转接服务。视频业务服务、数据库迁移和网页使用各自的部署流程。启用私有样片测试时，仍需设置上文的两个测试环境变量。
 
 在项目根目录运行以下命令。脚本只打包构建所需的源文件，不包含本地配置、数据库及凭据。
 
