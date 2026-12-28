@@ -9,6 +9,7 @@ export default defineAppConfig({
     "pages/profile/index",
     "pages/edit/index",
     "pages/bind/index",
+    "pages/videos/index",
   ],
   window: {
     navigationBarTitleText: "安颐照护",

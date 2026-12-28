@@ -17,9 +17,12 @@ func (s server) scope() planning.Scope {
 	return p
 }
 func respondPlan(w http.ResponseWriter, result any, err error) {
+	var v videoFailure
 	switch {
 	case err == nil:
 		send(w, result)
+	case errors.As(err, &v):
+		fail(w, v.status, v.message)
 	case errors.Is(err, planning.Invalid):
 		fail(w, 400, err.Error())
 	case errors.Is(err, planning.Conflict):

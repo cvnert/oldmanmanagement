@@ -16,6 +16,7 @@ import (
 	"anyi/internal/config"
 	"anyi/internal/httpapi"
 	"anyi/internal/postgres"
+	"anyi/internal/video"
 )
 
 func main() {
@@ -73,9 +74,14 @@ func run() error {
 		return nil
 	}
 	go httpapi.RunSafety(ctx, db)
+	media, err := video.FromEnv()
+	if err != nil {
+		return err
+	}
+	go httpapi.RunVideos(ctx, db, media)
 	srv := &http.Server{
 		Addr:              c.Address,
-		Handler:           httpapi.New(db, c),
+		Handler:           httpapi.New(db, c, media),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      20 * time.Second,

@@ -24,6 +24,7 @@ import {
 import dayjs from "dayjs";
 import { api } from "../shared/api";
 import Editor from "./Editors";
+import Videos from "../care/Videos";
 import "./plan.css";
 
 const stamp = (t) => t?.slice(0, 16).replace("T", " ");
@@ -40,7 +41,14 @@ function Item({ icon: Icon = Bell, children, actions, highlight = false }) {
     </div>
   );
 }
-export default function Plan({ initialResident, admin, worker, user, token, onLock }) {
+export default function Plan({
+  initialResident,
+  admin,
+  worker,
+  user,
+  token,
+  onLock,
+}) {
   const family = !!token;
   const [data, setData] = useState();
   const [tab, setTab] = useState("今日");
@@ -163,7 +171,7 @@ export default function Plan({ initialResident, admin, worker, user, token, onLo
     "预约",
     "提醒",
     "历史",
-    ...(worker ? ["长者"] : []),
+    ...(worker ? ["长者", "长者风采"] : []),
     ...(admin ? ["服务与工作人员"] : []),
   ];
   function event(e) {
@@ -346,7 +354,7 @@ export default function Plan({ initialResident, admin, worker, user, token, onLo
           <Select
             allowClear
             showSearch={{ optionFilterProp: "label" }}
-            placeholder="全部长者"
+            placeholder={tab === "长者风采" ? "选择长者" : "全部长者"}
             value={filter}
             onChange={setFilter}
             options={data.people.map((p) => ({
@@ -357,6 +365,17 @@ export default function Plan({ initialResident, admin, worker, user, token, onLo
         )}
       </div>
       <div className="planPanel">
+        {worker &&
+          tab === "长者风采" &&
+          (data.people.some((p) => p.id === person) ? (
+            <Videos
+              key={person}
+              person={data.people.find((p) => p.id === person)}
+              people={data.people}
+            />
+          ) : (
+            <Empty description="请先选择一位长者，查看或上传视频" />
+          ))}
         {tab === "今日" && (
           <>
             {list(todayEvents, event, "今天暂无提醒")}

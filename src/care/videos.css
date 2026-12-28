@@ -1,0 +1,115 @@
+.care-videos {
+  padding: 22px;
+  margin: 18px 0;
+}
+.care-videos h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+  margin: 0;
+}
+.video-hint {
+  color: #6c8380;
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 8px 0 14px;
+}
+.care-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.care-video-card {
+  border: 1px solid #e1ece8;
+  border-radius: 14px;
+  overflow: hidden;
+  background: white;
+}
+.care-video-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  border: 0;
+  background: linear-gradient(135deg, #daeee6, #eff5e8);
+  color: #087e6d;
+  cursor: pointer;
+  overflow: hidden;
+}
+.care-video-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.care-video-cover > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ffffffe8;
+  z-index: 1;
+  box-shadow: 0 4px 15px #164d3420;
+}
+.care-video-cover small {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #183c37cc;
+  color: white;
+}
+.care-video-cover:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.care-video-body {
+  padding: 16px;
+}
+.care-video-body h3 {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 10px 0 4px;
+  overflow-wrap: anywhere;
+}
+.video-description {
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.care-video-player {
+  width: 100%;
+  max-height: 65vh;
+  background: #10231f;
+  border-radius: 10px;
+}
+.video-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.care-video-body .ant-alert {
+  margin-bottom: 12px;
+}
+.family .care-video-grid {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 600px) {
+  .care-videos {
+    padding: 16px;
+  }
+  .care-videos > .between {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .care-video-grid {
+    grid-template-columns: 1fr;
+  }
+}

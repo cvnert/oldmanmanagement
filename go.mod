@@ -4,6 +4,8 @@ go 1.26.3
 
 require (
 	github.com/jackc/pgx/v5 v5.7.6
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.237
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vod v1.3.237
 	github.com/xuri/excelize/v2 v2.9.1
 	golang.org/x/crypto v0.38.0
 )

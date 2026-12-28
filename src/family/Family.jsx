@@ -8,6 +8,7 @@ import Profile from "../care/Profile";
 import Records from "../care/Records";
 import Plan from "../plan/Plan";
 import Safety from "./Safety";
+import Videos from "../care/Videos";
 
 export default function Family() {
   const [token, setToken] = useState(location.hash.slice(1));
@@ -130,6 +131,7 @@ function Device({ token }) {
       <Safety token={token} onLock={lock} />
       <Plan token={token} onLock={lock} />
       <Profile p={data.person} />
+      <Videos token={token} onLock={lock} />
       {data.measurements.length > 0 && (
         <Monitoring shared={data.measurements} />
       )}

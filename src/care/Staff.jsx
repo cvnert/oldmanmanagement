@@ -7,6 +7,7 @@ import Directory from "./Directory";
 import Monitoring from "./Monitoring";
 import Profile from "./Profile";
 import Records from "./Records";
+import Videos from "./Videos";
 const BatchImport = React.lazy(() => import("../shared/BatchImport"));
 const Dialog = React.lazy(() => import("./Dialog"));
 
@@ -77,6 +78,7 @@ export default function Staff({ all, author, initialId, site }) {
                 </button>
                 <Profile p={p} open={open} />
                 <Monitoring key={"monitor" + p.id} person={p} />
+                <Videos key={"videos" + p.id} person={p} people={people} />
                 <Records
                   key={p.id}
                   entries={entries.filter((e) => e.resident === p.id)}

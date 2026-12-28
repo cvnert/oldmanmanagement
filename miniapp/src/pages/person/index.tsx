@@ -114,6 +114,20 @@ export default function Person() {
               ))}
             </View>
           )}
+          <Section
+            title="长者风采"
+            action={
+              <Link onClick={() => open("videos", fam ? {} : { id: p.id })}>
+                查看视频
+              </Link>
+            }
+          >
+            <Text className="sub">
+              {fam
+                ? "观看社区分享的活动与生活记录"
+                : "上传活动视频，向对应长者的家属开放"}
+            </Text>
+          </Section>
           {data.limited ? (
             <Section title="联系与服务">
               <Text className="sub">

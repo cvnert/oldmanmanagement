@@ -95,6 +95,7 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 		Token, Code, Mode, Invite string
 		Command                   planning.Command
 		Safety                    safetyInput
+		VideoID, Before           int
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "请重新扫码")
@@ -155,6 +156,10 @@ func (s server) family(w http.ResponseWriter, r *http.Request) {
 	p.Owner = fmt.Sprintf("device:%d", device)
 	var result any
 	switch in.Mode {
+	case "videos":
+		result, err = listVideos(ctx, p, s.media, p.Resident, in.Before)
+	case "videoPlayback":
+		result, err = playVideo(ctx, p, s.media, in.VideoID)
 	case "subscribeSafety":
 		err = subscribeSafety(ctx, tx, device, in.Safety.LoginCode)
 		result = true

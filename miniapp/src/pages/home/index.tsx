@@ -212,6 +212,16 @@ export default function Home() {
               </>
             )}
           </Section>
+          {fam && (
+            <Section
+              title="长者风采"
+              action={<Link onClick={() => open("videos")}>查看视频</Link>}
+            >
+              <Text className="sub">
+                八段锦、社区活动和生活记录，家人的近况随时看。
+              </Text>
+            </Section>
+          )}
           {data.summary && (
             <Section title="近 7 天服务">
               <View className="mini-bars">

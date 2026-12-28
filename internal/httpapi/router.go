@@ -10,21 +10,34 @@ import (
 	"anyi/internal/config"
 	"anyi/internal/identity"
 	"anyi/internal/postgres"
+	"anyi/internal/video"
 )
 
 type server struct {
+	media               video.Provider
 	user                identity.Actor
 	db                  postgres.DB
 	origin, staffOrigin string
 	localOnly           bool
 }
 
-func New(db postgres.DB, c config.Config) http.Handler {
-	return server{db: db, origin: c.FamilyOrigin, staffOrigin: c.StaffOrigin, localOnly: c.LocalOnly}.routes()
+func New(db postgres.DB, c config.Config, providers ...video.Provider) http.Handler {
+	var media video.Provider
+	if len(providers) > 0 {
+		media = providers[0]
+	}
+	return server{db: db, media: media, origin: c.FamilyOrigin, staffOrigin: c.StaffOrigin, localOnly: c.LocalOnly}.routes()
 }
 
 func (s server) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/videos", s.protect("plan", "", server.videos))
+	mux.HandleFunc("POST /api/videos", s.protect("plan", "上传长者视频", server.createVideo))
+	mux.HandleFunc("POST /api/videos/{id}/complete", s.protect("plan", "提交视频上传", server.videoChange))
+	mux.HandleFunc("POST /api/videos/{id}/retry", s.protect("plan", "重试视频处理", server.videoChange))
+	mux.HandleFunc("PUT /api/videos/{id}/visibility", s.protect("plan", "调整视频开放范围", server.videoChange))
+	mux.HandleFunc("DELETE /api/videos/{id}", s.protect("plan", "删除长者视频", server.videoChange))
+	mux.HandleFunc("POST /api/videos/{id}/playback", s.protect("plan", "", server.videoPlayback))
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -79,7 +92,11 @@ func (s server) routes() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		mediaSource := ""
+		if s.media != nil {
+			mediaSource = " https://" + s.media.Host()
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:"+mediaSource+"; media-src 'self' blob:"+mediaSource+"; connect-src 'self' https://*.myqcloud.com https://*.qcloud.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.Contains(r.URL.EscapedPath(), "%") {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			if r.URL.Path != "/api/family" && !isStaff(r, s.staffOrigin) {
