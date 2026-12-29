@@ -1,5 +1,7 @@
+import WechatPlayer from "./WechatPlayer";
 import {
   View,
+  ScrollView,
   Text,
   Image,
   Video,
@@ -59,7 +61,7 @@ export default function VideosPage() {
     playRevision = useRef(0);
   function stop() {
     playRevision.current++;
-    Taro.createVideoContext("care-video")?.pause();
+    if (play) Taro.createVideoContext("care-video")?.pause();
     setPlay(undefined);
     setPlaying(undefined);
   }
@@ -98,10 +100,12 @@ export default function VideosPage() {
         if (!alive || revision !== playRevision.current) return;
         if (expires < Date.now() / 1000 + 90) {
           expires = next.expires;
+          setProblem("");
           setPlay(next);
         }
       } catch (e) {
-        if (alive) {
+        if (alive && revision === playRevision.current) {
+          expires = 0;
           Taro.createVideoContext("care-video")?.pause();
           setPlay(undefined);
           setProblem(errorText(e));
@@ -135,17 +139,7 @@ export default function VideosPage() {
     }
   }
   return (
-    <Page
-      title="长者风采"
-      back
-      action={
-        !fam &&
-        data?.people.some((p) => p.id === resident) &&
-        data.list.enabled && (
-          <Link onClick={() => setAdding(data)}>上传视频</Link>
-        )
-      }
-    >
+    <Page title="长者风采" back>
       <Status {...{ error, loading }} retry={refresh} />
       {problem && (
         <View className="video-error">
@@ -160,11 +154,16 @@ export default function VideosPage() {
             : "视频服务尚未配置，配置完成后即可上传和播放"}
         </View>
       )}
-      <Text className="sub">
-        {fam
-          ? "查看社区工作人员分享的活动与生活记录"
-          : "先上传并预览，再向对应长者的家属开放"}
-      </Text>
+      <View className="row between video-intro">
+        <Text className="sub grow">
+          {fam ? "社区分享的活动与生活记录" : "视频预览后可向家属开放"}
+        </Text>
+        {!fam &&
+          data?.people.some((p) => p.id === resident) &&
+          data.list.enabled && (
+            <Link onClick={() => setAdding(data)}>上传视频</Link>
+          )}
+      </View>
       {data?.list.items.length === 0 && (
         <Section title="活动与日常">
           <Empty
@@ -197,7 +196,7 @@ export default function VideosPage() {
                 className="video-cover-image"
               />
             )}
-            <Text className="video-play">▶</Text>
+            {v.state === "ready" && <Text className="video-play">▶</Text>}
             <Text className="video-duration">
               {v.state === "ready"
                 ? `${Math.floor(v.duration / 60)}:${String(Math.floor(v.duration % 60)).padStart(2, "0")}`
@@ -336,6 +335,7 @@ export default function VideosPage() {
             ))}
           </CheckboxGroup>
           <ButtonX
+            className="action-after-note"
             busy={busy}
             onClick={async () => {
               if (
@@ -356,13 +356,26 @@ export default function VideosPage() {
         </Section>
       )}
       {playing && (
-        <View className="video-overlay">
+        <View className="video-overlay" catchMove>
           <View className="video-sheet">
             <View className="row between">
               <Text className="section-title">{playing.title}</Text>
               <Link onClick={stop}>关闭</Link>
             </View>
-            {play ? (
+            {play && process.env.TARO_ENV === "weapp" ? (
+              <WechatPlayer
+                play={play}
+                position={position}
+                paused={paused}
+                retry={() => {
+                  playRevision.current++;
+                  paused.current = false;
+                  setProblem("");
+                  setPlay(undefined);
+                  setPlaying({ ...playing });
+                }}
+              />
+            ) : play ? (
               <Video
                 id="care-video"
                 src={play.url}
@@ -408,6 +421,19 @@ export default function VideosPage() {
   );
 }
 
+async function chooseWechatVideo() {
+  const result = await Taro.chooseMedia({
+    count: 1,
+    mediaType: ["video"],
+    sourceType: ["album", "camera"],
+    sizeType: ["original"],
+    maxDuration: 60,
+  });
+  const video = result.tempFiles[0];
+  if (!video?.tempFilePath) throw new Error("无法读取视频，请重新选择");
+  return video;
+}
+
 function Uploader({
   data,
   resident,
@@ -447,11 +473,15 @@ function Uploader({
   );
   async function choose() {
     try {
-      const v = await Taro.chooseVideo({
-        sourceType: ["album", "camera"],
-        compressed: false,
-        maxDuration: data.list.maxSeconds,
-      });
+      setError("");
+      const v =
+        process.env.TARO_ENV === "weapp"
+          ? await chooseWechatVideo()
+          : await Taro.chooseVideo({
+              sourceType: ["album", "camera"],
+              compressed: false,
+              maxDuration: 60,
+            });
       const path = v.tempFilePath;
       let size = 0;
       let body: string | File = path,
@@ -466,9 +496,18 @@ function Uploader({
         body = new File([blob], name, { type: blob.type });
         size = blob.size;
       } else {
-        const info = await Taro.getFileInfo({ filePath: path });
-        if (!("size" in info)) throw new Error("无法读取视频文件");
-        size = info.size;
+        size = v.size;
+        if (!(size > 0)) {
+          size = await new Promise<number>((resolve, reject) =>
+            Taro.getFileSystemManager().getFileInfo({
+              filePath: path,
+              success: (info) => resolve(info.size),
+              fail: () =>
+                reject(new Error("无法读取视频，请先将视频下载到手机再选择")),
+            }),
+          );
+        }
+        if (!(size > 0)) throw new Error("视频文件为空，请重新选择");
         if (!/\.(mp4|mov|m4v|webm)$/i.test(name)) name = "video.mp4";
       }
       if (size > data.list.maxBytes || v.duration > data.list.maxSeconds) {
@@ -478,8 +517,18 @@ function Uploader({
       setFile({ body, name, size });
       setError("");
     } catch (e) {
-      if (!String((e as any)?.errMsg || e).includes("cancel"))
-        setError("无法选择视频，请重试");
+      const reason = String((e as any)?.errMsg || (e as Error)?.message || "");
+      if (/cancel/i.test(reason)) return;
+      if (/privacy|隐私/i.test(reason))
+        setError("请先同意小程序隐私保护指引，再选择视频");
+      else if (/auth|permission|denied|权限/i.test(reason))
+        setError("请检查手机和微信设置中的相册或相机权限");
+      else if (/^无法读取|^视频文件/.test(reason)) setError(reason);
+      else
+        setError(
+          "选择失败，请重试或换一个本地视频" +
+            ((e as any)?.errno ? "（" + (e as any).errno + "）" : ""),
+        );
     }
   }
   async function abort() {
@@ -516,7 +565,7 @@ function Uploader({
         await api(`videos/${ticket.id}`, "DELETE", {});
         return;
       }
-      const upload = uploadFile(ticket, file.body, (n) => {
+      const upload = uploadFile(ticket, file.body, file.size, (n) => {
         if (!job.current.stopped) setPercent(n);
       });
       job.current.cancel = upload.cancel;
@@ -531,14 +580,15 @@ function Uploader({
     }
   }
   return (
-    <View className="video-overlay">
-      <View className="video-sheet video-upload">
+    <View className="video-overlay" catchMove>
+      <ScrollView scrollY className="video-sheet video-upload">
         <View className="row between">
           <Text className="section-title">上传长者视频</Text>
           <Link onClick={abort}>取消</Link>
         </View>
         <Text className="sub">
-          最大 {Math.floor(data.list.maxBytes / 1048576)} MB、
+          建议先用手机相机录制长视频，再从相册选择。最大{" "}
+          {Math.floor(data.list.maxBytes / 1048576)} MiB、
           {Math.floor(data.list.maxSeconds / 60)} 分钟。上传后默认内部可见。
         </Text>
         {!(busy || job.current.ticket) ? (
@@ -598,7 +648,7 @@ function Uploader({
         <Text className="fine">
           上传文件时请保持页面打开，进入处理中后即可离开。
         </Text>
-      </View>
+      </ScrollView>
     </View>
   );
 }

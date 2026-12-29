@@ -84,7 +84,7 @@ export default function Bind() {
             : "扫描工作人员提供的专属邀请码，无需输入授权码。"}
         </Text>
       </View>
-      <View className="card">
+      <View className="card action-stack">
         {invite ? (
           <>
             <ButtonX onClick={submit} busy={busy}>

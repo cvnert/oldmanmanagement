@@ -47,7 +47,7 @@ try {
     .locator("input")
     .fill("Community-test-2026");
   await click("登录工作台");
-  await page.getByText("社区工作台", { exact: true }).waitFor();
+  await page.locator(".page-title").filter({hasText:"社区工作台"}).waitFor();
   const me = await req("me", null, "GET"),
     site = me.sites[0].id;
   await menu("长者");
@@ -93,11 +93,31 @@ try {
   const invitation=jsQR(new Uint8ClampedArray(bitmap.data),bitmap.width,bitmap.height);
   assert.ok(invitation?.data.includes("#invite="));
   const invite=invitation.data.split("#invite=")[1];
+  await page.reload();
+  await page.getByText("查看二维码",{exact:true}).waitFor();
+  assert.equal(await page.getByText("使用旧二维码和授权码").count(),0);
+  await page.locator(".share-device .grow").filter({hasText:"扫码测试"}).click();
+  await inviteImage.evaluate(img=>img.decode());
+  const again = PNG.sync.read(await inviteImage.screenshot());
+  assert.ok(jsQR(new Uint8ClampedArray(again.data),again.width,again.height)?.data === invitation.data);
+  const share = await req("share/" + person.id, null, "GET", site);
+  assert.equal(share.devices.length,1);
   const guest=await browser.newPage();
   guest.setDefaultTimeout(8000);
   await guest.goto(base+"/app/#/pages/bind/index?invite="+invite);
   await guest.getByText("确认绑定",{exact:true}).click();
   await guest.getByText("我的照护",{exact:true}).waitFor();
+  await guest.getByText("长者风采",{exact:true}).waitFor();
+  await guest.route("**/api/family", route =>
+    route.request().postDataJSON()?.mode === "board"
+      ? route.fulfill({status:503,json:{error:"日程暂不可用"}})
+      : route.continue());
+  await guest.reload();
+  await guest.locator(".error-box").waitFor();
+  await guest.locator(".family-video-entry").click();
+  await guest.getByText("社区分享的活动与生活记录").waitFor();
+  const viewCode=()=>page.request.post(base+"/api/devices",{headers:{"X-Community":String(site)},data:{resident:person.id,viewInvitation:share.devices[0].id}});
+  assert.equal((await viewCode()).status(),410);
   const replay=await guest.request.post(base+"/api/family",{data:{mode:"redeem",invite}});
   assert.equal(replay.status(),410);
   await guest.close();
@@ -108,21 +128,11 @@ try {
   const revoked = await req("devices",{resident:person.id,id:self.id},"POST",site);
   assert.equal(revoked,true);
   assert.equal((await page.request.post(base+"/api/family",{data:{mode:"redeem",invite:self.invite}})).status(),410);
-  await click("使用旧二维码和授权码");
-  const image = page.locator(".share-qr img");
-  await image.evaluate((img) => img.decode());
-  const png = PNG.sync.read(await image.screenshot());
-  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
-  assert.ok(decoded, "家属二维码可识别");
-  const share = await req("share/" + person.id, null, "GET", site);
-  assert.ok(decoded.data === share.url);
-  const download = page.waitForEvent("download");
-  await click("保存二维码");
-  assert.equal(await (await download).failure(), null);
+  assert.equal((await viewCode()).status(),410);
   const confirm = () =>
     page.getByText("确定", { exact: true }).filter({ visible: true }).click();
   await fill("使用人", "待撤销");
-  await click("生成一次性授权码");
+  await click("生成专属邀请");
   await click("撤销");
   await confirm();
   await page.getByText("暂无授权设备").waitFor();
@@ -175,9 +185,7 @@ try {
     "POST",
     site,
   );
-  await fill("使用人", "小程序家属测试");
-  await click("生成一次性授权码");
-  const code = await page.locator(".share-code").innerText();
+  const {code} = await req("devices",{resident:person.id,label:"小程序家属测试"},"POST",site);
   assert.equal(code.length, 12);
   const issuedDevices = (await req("share/" + person.id, null, "GET", site)).devices;
   await req("safety", {
@@ -195,7 +203,7 @@ try {
     .locator(".field")
     .filter({ hasText: "家属链接或访问码" })
     .locator("input")
-    .fill(decoded.data);
+    .fill(share.url);
   await family
     .locator(".field")
     .filter({ hasText: "一次性授权码" })
@@ -365,7 +373,7 @@ try {
   await family.getByText("126/80", { exact: true }).first().waitFor();
   await click("停用二维码");
   await confirm();
-  await page.getByText("生成二维码").waitFor();
+  await page.getByText("生成专属邀请").waitFor();
   assert.equal((await req("share/" + person.id, null, "GET", site)).url, "");
   await family.reload();
   await family.getByText(/二维码已失效/).waitFor();
@@ -393,7 +401,7 @@ try {
   await openCode.waitFor();
   assert.equal(issued, 0, "opening the page must not reactivate a stopped code");
   await openCode.click();
-  await image.evaluate((img) => img.decode());
+  await inviteImage.evaluate((img) => img.decode());
   await page.locator(".section-title").filter({ hasText: person.name }).waitFor();
   await fill("使用人", "旧版接口测试");
   await click("生成一次性授权码");

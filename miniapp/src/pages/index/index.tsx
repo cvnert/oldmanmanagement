@@ -1,7 +1,11 @@
 import { shareAppMessage, shareTimeline } from "../../lib/share";
 import { useState } from "react";
 import { View, Text, Image, Input } from "@tarojs/components";
-import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from "@tarojs/taro";
+import Taro, {
+  useDidShow,
+  useShareAppMessage,
+  useShareTimeline,
+} from "@tarojs/taro";
 import { ButtonX, ErrorBox, Icon } from "../../components/UI";
 import { login } from "../../lib/api";
 import { session, open } from "../../lib/session";
@@ -34,11 +38,13 @@ export default function Index() {
   }
   return (
     <View className="welcome">
-      <View className="welcome-brand">
-        <Image src={logo} className="brand-logo" />
-        <Text>安颐照护</Text>
-        <Text className="brand-sub">社区养老服务</Text>
-      </View>
+      {process.env.TARO_ENV !== "weapp" && (
+        <View className="welcome-brand">
+          <Image src={logo} className="brand-logo" />
+          <Text>安颐照护</Text>
+          <Text className="brand-sub">社区养老服务</Text>
+        </View>
+      )}
       <View className="welcome-art">
         <Image src={lake} className="hero-image" mode="aspectFill" />
         <View className="art-copy">

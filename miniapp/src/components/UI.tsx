@@ -60,29 +60,41 @@ export function Page({
   back?: boolean;
   action?: ReactNode;
 }) {
+  const native = process.env.TARO_ENV === "weapp";
+  useEffect(() => {
+    if (native) Taro.setNavigationBarTitle({ title });
+  }, [native, title]);
   const s = session();
   return (
-    <View className={"page " + (tab ? "with-tabs" : "")}>
+    <View
+      className={
+        "page " + (native ? "native-page " : "") + (tab ? "with-tabs" : "")
+      }
+    >
       {s?.demo && (
         <View className="demo-banner">演示模式 · 当前均为虚构数据</View>
       )}
-      <View className="page-head">
-        <View className="row">
-          {back && (
-            <Button
-              className="icon-btn"
-              ariaLabel="返回"
-              onClick={() =>
-                Taro.navigateBack().catch(() => open("home", {}, true))
-              }
-            >
-              <Icon name="back" />
-            </Button>
-          )}
-          <Text className="page-title">{title}</Text>
+      {native ? (
+        action && <View className="native-actions">{action}</View>
+      ) : (
+        <View className="page-head">
+          <View className="row">
+            {back && (
+              <Button
+                className="icon-btn"
+                ariaLabel="返回"
+                onClick={() =>
+                  Taro.navigateBack().catch(() => open("home", {}, true))
+                }
+              >
+                <Icon name="back" />
+              </Button>
+            )}
+            <Text className="page-title">{title}</Text>
+          </View>
+          {action}
         </View>
-        {action}
-      </View>
+      )}
       {children}
       {tab && (
         <View className="bottom-nav">

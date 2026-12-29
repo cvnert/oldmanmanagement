@@ -85,6 +85,16 @@ export default function Home() {
         ) : undefined
       }
     >
+      {fam && (
+        <View className="family-video-entry" onClick={() => open("videos")}>
+          <View className="family-video-icon">
+            <View className="profile-play" />
+          </View>
+          <Text className="name grow">长者风采</Text>
+          <Text>查看视频</Text>
+          <Icon name="right" size={16} />
+        </View>
+      )}
       <Status {...{ error, loading }} retry={refresh} />
       {data && !s?.demo && <Safety key={s?.site || s?.token} />}
       {data && (
@@ -212,16 +222,6 @@ export default function Home() {
               </>
             )}
           </Section>
-          {fam && (
-            <Section
-              title="长者风采"
-              action={<Link onClick={() => open("videos")}>查看视频</Link>}
-            >
-              <Text className="sub">
-                八段锦、社区活动和生活记录，家人的近况随时看。
-              </Text>
-            </Section>
-          )}
           {data.summary && (
             <Section title="近 7 天服务">
               <View className="mini-bars">

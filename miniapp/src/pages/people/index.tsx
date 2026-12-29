@@ -24,24 +24,20 @@ export default function People() {
     ) || [];
   const tags = [...new Set(data?.people.flatMap((p) => p.tags || []) || [])];
   return (
-    <Page
-      title="长者档案"
-      tab="people"
-      action={
-        data &&
-        !data.limited && (
+    <Page title="长者档案" tab="people">
+      <View className="page-tools">
+        <View className="searchbox">
+          <Icon name="users-gray" />
+          <Input
+            value={query}
+            ariaLabel="搜索长者"
+            placeholder="搜索姓名、居住小区"
+            onInput={(e) => setQuery(e.detail.value)}
+          />
+        </View>
+        {data && !data.limited && (
           <Link onClick={() => open("edit", { type: "person" })}>新建</Link>
-        )
-      }
-    >
-      <View className="searchbox">
-        <Icon name="users-gray" />
-        <Input
-          value={query}
-          ariaLabel="搜索长者"
-          placeholder="搜索姓名、居住小区"
-          onInput={(e) => setQuery(e.detail.value)}
-        />
+        )}
       </View>
       {tags.length > 0 && (
         <ScrollView scrollX className="tag-scroll">

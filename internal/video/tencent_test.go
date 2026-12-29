@@ -1,36 +1,74 @@
 package video
 
 import (
-	vod "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vod/v20180717"
+	"crypto/rand"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestDocumentedPlaybackVector(t *testing.T) {
-	got, err := signed("example.com", "24FEQmTzro4V5u3D5epW", "/dir1/dir2/myVideo.mp4", time.Unix(1517400000, 0), "72d4cd1101")
-	want := "https://example.com/dir1/dir2/myVideo.mp4?t=5a71afc0&us=72d4cd1101&sign=3d8488faeb37d52d6bf63b63c1b171c3"
-	if err != nil || got != want {
-		t.Fatalf("documented URL interoperability failed: %v", err)
+func configured(t *testing.T) *Tencent {
+	t.Helper()
+	for k, x := range map[string]string{"VIDEOS_ENABLED": "1", "VIDEO_COS_DOMAIN": "", "VIDEO_SECRET_ID": "test-id", "VIDEO_SECRET_KEY": "test-secret", "VIDEO_COS_REGION": "ap-guangzhou", "VIDEO_COS_BUCKET": "care-123456", "MPS_TRANSCODE_DEFINITION": "100", "MPS_SNAPSHOT_DEFINITION": "200", "VIDEO_MAX_BYTES": "", "VIDEO_MAX_SECONDS": ""} {
+		t.Setenv(k, x)
 	}
-	for _, p := range []string{"https://other/video.mp4", "//other/video.mp4", "/a/../secret", "/a.mp4?x=y", "/a\\b.mp4"} {
-		if _, e := signed("example.com", "examplekey", p, time.Now(), "test"); e == nil {
-			t.Fatalf("accepted invalid path %q", p)
+	v, e := FromEnv()
+	if e != nil {
+		t.Fatal(e)
+	}
+	return v.(*Tencent)
+}
+func TestCustomDomain(t *testing.T) {
+	configured(t)
+	t.Setenv("VIDEO_COS_DOMAIN", "video.example.com")
+	p, e := FromEnv()
+	if e != nil {
+		t.Fatal(e)
+	}
+	v := p.(*Tencent)
+	dir := "videos/" + rand.Text() + "/"
+	out, e := p.Playback(dir+"play.mp4", dir+"cover.jpg", time.Now())
+	if e != nil || v.bucketHost() != "care-123456.cos.ap-guangzhou.myqcloud.com" || p.Host() != "video.example.com" {
+		t.Fatal("bad endpoint", e)
+	}
+	for _, link := range []string{out.URL, out.Cover} {
+		u, e := url.Parse(link)
+		if e != nil || u.Host != p.Host() || u.Query().Get("q-header-list") != "host" {
+			t.Fatal("wrong signed host")
 		}
 	}
+	t.Setenv("VIDEO_COS_DOMAIN", "https://bad.example/path")
+	if _, e := FromEnv(); e == nil {
+		t.Fatal("invalid domain accepted")
+	}
 }
-func TestCompatibleMedia(t *testing.T) {
-	v := Tencent{transcode: 100, maxSeconds: 1200}
-	m := &vod.MediaInfo{BasicInfo: &vod.MediaBasicInfo{CoverUrl: ptr("https://media.example.com/a/cover.jpg")}, TranscodeInfo: &vod.MediaTranscodeInfo{TranscodeSet: []*vod.MediaTranscodeItem{{Definition: ptr(int64(100)), Url: ptr("https://media.example.com/a/video.mp4"), Container: ptr("mp4"), Duration: ptr(float64(60)), VideoStreamSet: []*vod.MediaVideoStreamItem{{Codec: ptr("h264")}}}}}}
-	if !v.media(m).Ready {
-		t.Fatal("silent H264 video should play")
+func TestPlaybackScope(t *testing.T) {
+	v := configured(t)
+	key := rand.Text()
+	dir := "videos/" + key + "/"
+	now := time.Now()
+	p, e := v.Playback(dir+"play.mp4", dir+"cover.jpg", now)
+	if e != nil || p.Expires != now.Unix()+300 {
+		t.Fatal(e)
 	}
-	m.TranscodeInfo.TranscodeSet[0].VideoStreamSet[0].Codec = ptr("hevc")
-	if v.media(m).Ready {
-		t.Fatal("HEVC output must not be published as compatible")
+	for _, s := range []string{p.URL, p.Cover} {
+		u, e := url.Parse(s)
+		if e != nil || u.Host != v.Host() || u.Scheme != "https" || u.Query().Get("q-signature") == "" || strings.Contains(s, v.secret) {
+			t.Fatal("bad signature")
+		}
 	}
-	m.TranscodeInfo.TranscodeSet[0].VideoStreamSet[0].Codec = ptr("h264")
-	m.TranscodeInfo.TranscodeSet[0].Duration = ptr(float64(1201))
-	if v.media(m).Ready {
-		t.Fatal("duration limit ignored")
+	for _, s := range []string{"incoming/" + key + ".mp4", "staging/" + key + ".mp4", dir + "../play.mp4", "videos/" + rand.Text() + "/play.mp4", "https://other/play.mp4"} {
+		if _, e := v.Playback(s, dir+"cover.jpg", now); e == nil {
+			t.Fatal(s)
+		}
+	}
+	t.Setenv("VIDEO_MAX_SECONDS", "1801")
+	if _, e := FromEnv(); e == nil {
+		t.Fatal("invalid limit")
+	}
+	t.Setenv("VIDEOS_ENABLED", "0")
+	if p, e := FromEnv(); p != nil || e != nil {
+		t.Fatal("feature flag ignored")
 	}
 }

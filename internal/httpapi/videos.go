@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -177,7 +178,7 @@ func (s server) createVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := rand.Text()
-	upload, err := s.media.Apply(ctx, ext, key)
+	upload, err := s.media.Apply(ctx, ext, key, in.Size)
 	if err != nil {
 		fail(w, 502, "暂时无法创建上传任务，请稍后重试")
 		return
@@ -209,7 +210,7 @@ func (s server) videoChange(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "DELETE":
 		_, err = s.db.Exec(ctx, `UPDATE community.video_residents SET visible=false,confirmed_by=$2,confirmed_at=now() WHERE video=$1`, id, s.user.ID)
 		if err == nil {
-			_, err = s.db.Exec(ctx, `UPDATE community.videos SET state='deleting',updated=now(),next_check=now(),error='',attempts=0 WHERE id=$1`, id)
+			_, err = s.db.Exec(ctx, `UPDATE community.videos SET state='deleting',task_id=CASE WHEN state IN ('processing','deleting') THEN task_id ELSE '' END,updated=now(),next_check=now(),error='',attempts=0 WHERE id=$1`, id)
 		}
 	case strings.HasSuffix(r.URL.Path, "/complete"):
 		if state != "uploading" && state != "processing" && state != "ready" {
@@ -233,7 +234,7 @@ func (s server) videoChange(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "请重新选择文件上传")
 			return
 		}
-		_, err = s.db.Exec(ctx, `UPDATE community.videos SET state='processing',task_id='',attempts=0,error='',next_check=now(),updated=now() WHERE id=$1`, id)
+		_, err = s.db.Exec(ctx, `UPDATE community.videos SET state='processing',task_id=$2,attempts=0,error='',next_check=now(),updated=now() WHERE id=$1`, id, "retry:"+rand.Text())
 	default:
 		var in struct {
 			Residents []int
@@ -290,6 +291,15 @@ func playVideo(ctx context.Context, p planning.Scope, media video.Provider, id i
 	if err != nil {
 		return out, videoFailure{503, "暂时无法播放，请稍后重试"}
 	}
+	if h, ok := media.(interface {
+		HLS(context.Context, string, time.Time) (string, error)
+	}); ok {
+		sub, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if link, e := h.HLS(sub, file, time.Now()); e == nil {
+			out.HLS = link
+		}
+	}
 	return out, nil
 }
 func (s server) videoPlayback(w http.ResponseWriter, r *http.Request) {
@@ -303,6 +313,9 @@ func (s server) videoPlayback(w http.ResponseWriter, r *http.Request) {
 func RunVideos(ctx context.Context, db postgres.DB, media video.Provider) {
 	if media == nil {
 		return
+	}
+	if h, ok := media.(hlsPackager); ok && h.HLSEnabled() {
+		go runPackaging(ctx, db, h)
 	}
 	timer := time.NewTicker(5 * time.Second)
 	defer timer.Stop()
@@ -351,7 +364,10 @@ func tickVideo(ctx context.Context, db postgres.DB, media video.Provider) (bool,
 		}
 		if cloudErr == nil {
 			if file != "" {
-				cloudErr = media.Delete(ctx, file)
+				if strings.HasPrefix(task, "retry:") {
+					task = ""
+				}
+				cloudErr = media.Delete(ctx, file, task)
 			}
 			if cloudErr == nil {
 				next = "deleted"
@@ -368,8 +384,16 @@ func tickVideo(ctx context.Context, db postgres.DB, media video.Provider) (bool,
 			next = "failed"
 			errorText = "上传已超时，请重新选择文件上传"
 		}
-	} else if task == "" {
-		task, cloudErr = media.Process(ctx, file, key, expected)
+	} else if task == "" || strings.HasPrefix(task, "retry:") {
+		sessionID := key
+		if task != "" {
+			sessionID = strings.TrimPrefix(task, "retry:")
+		}
+		var submitted string
+		submitted, cloudErr = media.Process(ctx, file, key, expected, sessionID)
+		if cloudErr == nil {
+			task = submitted
+		}
 	} else {
 		mediaResult, cloudErr = media.Inspect(ctx, file, task)
 		if mediaResult.Failed {
@@ -407,4 +431,46 @@ func tickVideo(ctx context.Context, db postgres.DB, media video.Provider) (bool,
 		return true, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// Ready rows use next_check as a lease while packaging. No transaction or
+// resident row lock is held over downloads, ffmpeg, or segment uploads.
+type hlsPackager interface {
+	HLSEnabled() bool
+	PackageHLS(context.Context, string, int64) error
+	DeleteHLS(context.Context, string) error
+}
+
+func runPackaging(ctx context.Context, db postgres.DB, h hlsPackager) {
+	for ctx.Err() == nil {
+		var id int
+		var size int64
+		var path string
+		err := db.QueryRow(ctx, `UPDATE community.videos SET next_check=now()+interval '25 minutes'
+ WHERE id=(SELECT id FROM community.videos WHERE state='ready' AND media_path LIKE 'videos/%/play.mp4' AND next_check<=now()
+ ORDER BY next_check,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,media_path,size_bytes`).Scan(&id, &path, &size)
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+				continue
+			}
+		}
+		job, cancel := context.WithTimeout(ctx, 20*time.Minute)
+		err = h.PackageHLS(job, path, size)
+		cancel()
+		if err != nil {
+			slog.Warn("HLS packaging failed; keeping MP4", "video", id, "reason", err.Error())
+		}
+		tag, e := db.Exec(ctx, `UPDATE community.videos SET next_check=CASE WHEN $2 THEN 'infinity'::timestamptz ELSE now()+interval '1 hour' END WHERE id=$1 AND state='ready'`, id, err == nil)
+		if e == nil && tag.RowsAffected() == 0 {
+			// A concurrent delete may have completed before the last segment landed.
+			clean, stop := context.WithTimeout(ctx, 30*time.Second)
+			if h.DeleteHLS(clean, path) != nil {
+				slog.Warn("HLS cleanup failed", "video", id)
+			}
+			stop()
+		}
+	}
 }

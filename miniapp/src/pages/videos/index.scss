@@ -96,9 +96,24 @@
   margin: 9px 0;
 }
 .video-upload .btn {
-  margin: 10px 0;
+  margin: 14px 0;
 }
 .video-upload .sub {
   margin-bottom: 10px;
   display: block;
+}
+
+.video-upload {
+  height: 86vh;
+  overscroll-behavior: contain;
+}
+.video-buffer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 215px;
+  margin: 10px 0;
+  background: #10231f;
+  color: #fff;
+  font-size: 14px;
 }

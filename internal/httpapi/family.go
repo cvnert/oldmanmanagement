@@ -59,15 +59,19 @@ func (s server) share(w http.ResponseWriter, r *http.Request) {
 
 func (s server) devices(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Resident, ID     int
-		Invite, Personal bool
-		Label            string
+		Resident, ID, ViewInvitation int
+		Invite, Personal             bool
+		Label                        string
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
 		fail(w, 400, "请检查设备信息")
 		return
 	}
 	ctx := r.Context()
+	if in.ViewInvitation > 0 {
+		s.viewInvitation(w, r, in.Resident, in.ViewInvitation)
+		return
+	}
 	if in.ID > 0 {
 		_, err := s.db.Exec(ctx, `DELETE FROM community.devices d USING community.residents p
  WHERE p.id=d.resident AND p.site=$1 AND d.id=$2 AND p.id=$3`, s.user.Site, in.ID, in.Resident)

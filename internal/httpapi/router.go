@@ -96,7 +96,11 @@ func (s server) routes() http.Handler {
 		if s.media != nil {
 			mediaSource = " https://" + s.media.Host()
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:"+mediaSource+"; media-src 'self' blob:"+mediaSource+"; connect-src 'self' https://*.myqcloud.com https://*.qcloud.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		playbackSources := mediaSource
+		if h, ok := s.media.(interface{ CDNHost() string }); ok && h.CDNHost() != "" {
+			playbackSources += " https://" + h.CDNHost()
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:"+mediaSource+"; media-src 'self' blob:"+playbackSources+"; connect-src 'self' "+mediaSource+" https://*.myqcloud.com https://*.qcloud.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.Contains(r.URL.EscapedPath(), "%") {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			if r.URL.Path != "/api/family" && !isStaff(r, s.staffOrigin) {

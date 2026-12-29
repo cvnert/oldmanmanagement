@@ -4,10 +4,14 @@ import (
 	"anyi/internal/family"
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +21,55 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// A stable deployment key allows authorized staff to redisplay a pending
+// invitation without storing a bearer credential in the device table.
+var invitationKey = func() []byte {
+	if k := os.Getenv("INVITATION_KEY"); len(k) >= 32 {
+		return []byte(k)
+	}
+	return []byte(rand.Text() + rand.Text())
+}()
+
+func invitationCode(resident, id int, expires time.Time) string {
+	mac := hmac.New(sha256.New, invitationKey)
+	fmt.Fprintf(mac, "family-invite:v1:%d:%d:%d", resident, id, expires.UnixMicro())
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(mac.Sum(nil)[:16])
+}
+
+func (s server) viewInvitation(w http.ResponseWriter, r *http.Request, resident, id int) {
+	var expires time.Time
+	var secret []byte
+	var label string
+	err := s.db.QueryRow(r.Context(), `SELECT d.expires,d.secret,d.label FROM community.devices d
+ JOIN community.residents p ON p.id=d.resident
+ WHERE p.site=$1 AND p.id=$2 AND p.token IS NOT NULL AND d.id=$3 AND NOT d.paired AND d.expires>now()`, s.user.Site, resident, id).Scan(&expires, &secret, &label)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 410, "邀请已使用、已撤销或已过期")
+		return
+	}
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	code := invitationCode(resident, id, expires)
+	if !hmac.Equal(secret, digest("invite:"+code)) {
+		fail(w, 409, "旧邀请无法查看原码，请撤销后重新邀请")
+		return
+	}
+	s.sendInvitation(w, r, id, label, code, expires)
+}
+
+func (s server) sendInvitation(w http.ResponseWriter, r *http.Request, id int, label, code string, expires time.Time) {
+	image := miniCode(r.Context(), code)
+	remaining := time.Until(expires).Milliseconds()
+	if remaining <= 0 {
+		fail(w, 410, "邀请已过期")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	send(w, map[string]any{"id": id, "label": label, "invite": code, "url": s.origin + "/family#invite=" + code, "miniCode": image, "remainingMs": remaining})
+}
+
 // Called inside protect's audited transaction. Only the digest survives issuance.
 func (s server) invite(w http.ResponseWriter, r *http.Request, resident int, label string, personal bool) {
 	ctx := r.Context()
@@ -24,12 +77,12 @@ func (s server) invite(w http.ResponseWriter, r *http.Request, resident int, lab
 		dbError(w, err)
 		return
 	}
-	code := rand.Text()
+	var expires time.Time
 	var id int
 	err := s.db.QueryRow(ctx, `INSERT INTO community.devices(resident,label,personal,secret,expires)
  SELECT $1,$2,$3,$4,now()+interval '15 minutes'
  WHERE NOT $3 OR NOT EXISTS(SELECT FROM community.devices WHERE resident=$1 AND personal AND expires>now())
- RETURNING id`, resident, label, personal, digest("invite:"+code)).Scan(&id)
+ RETURNING id,expires`, resident, label, personal, digest(rand.Text())).Scan(&id, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 409, "已有本人设备或待绑定邀请，请先撤销或更改平安设置")
 		return
@@ -38,7 +91,12 @@ func (s server) invite(w http.ResponseWriter, r *http.Request, resident int, lab
 		dbError(w, err)
 		return
 	}
-	send(w, map[string]any{"id": id, "invite": code, "url": s.origin + "/family#invite=" + code, "miniCode": miniCode(ctx, code)})
+	code := invitationCode(resident, id, expires)
+	if _, err = s.db.Exec(ctx, `UPDATE community.devices SET secret=$1 WHERE id=$2 AND resident=$3`, digest("invite:"+code), id, resident); err != nil {
+		dbError(w, err)
+		return
+	}
+	s.sendInvitation(w, r, id, label, code, expires)
 }
 
 // A standard web QR remains available when WeChat credentials are not configured.

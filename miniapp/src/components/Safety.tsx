@@ -16,13 +16,7 @@ type Row = Day & {
   history: Day[];
 };
 const pending = ["超时待核实", "跟进中", "待签到"];
-const results = [
-  "电话确认",
-  "家属确认",
-  "无法联系",
-  "需要协助",
-  "转交跟进",
-];
+const results = ["电话确认", "家属确认", "无法联系", "需要协助", "转交跟进"];
 
 async function subscribe(row: Row) {
   try {
@@ -207,7 +201,11 @@ export default function Safety() {
                 </>
               ))}
             {family && r.template && process.env.TARO_ENV === "weapp" && (
-              <Button size="mini" onClick={() => subscribe(r)}>
+              <Button
+                className="safe-subscribe"
+                size="mini"
+                onClick={() => subscribe(r)}
+              >
                 {r.personal ? "订阅一次签到提醒" : "订阅一次超时提醒"}
               </Button>
             )}

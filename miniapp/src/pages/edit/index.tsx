@@ -391,7 +391,7 @@ export default function Edit() {
                 label="预约时间（北京时间）"
                 future
               />
-              <ButtonX muted busy={checking} onClick={findWorkers}>
+              <ButtonX className="action-before-field" muted busy={checking} onClick={findWorkers}>
                 查询可约工作人员
               </ButtonX>
               {workers && (

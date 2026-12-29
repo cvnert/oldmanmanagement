@@ -68,32 +68,34 @@ export default function Calendar() {
       }
       tab={person ? undefined : "calendar"}
       back={!!person}
-      action={
-        <Link
-          onClick={() =>
-            open("edit", {
-              type: tab === "visits" ? "booking" : "reminder",
-              ...(person ? { id: person } : {}),
-            })
-          }
-        >
-          {tab === "visits" ? "预约服务" : "新建提醒"}
-        </Link>
-      }
     >
-      <View className="segment">
-        {[
-          ["visits", "服务预约"],
-          ["reminders", "日常提醒"],
-        ].map(([k, t]) => (
-          <View
-            key={k}
-            className={"segment-item " + (tab === k ? "active" : "")}
-            onClick={() => setTab(k)}
+      <View className="page-tools">
+        <View className="segment">
+          {[
+            ["visits", "服务预约"],
+            ["reminders", "日常提醒"],
+          ].map(([k, t]) => (
+            <View
+              key={k}
+              className={"segment-item " + (tab === k ? "active" : "")}
+              onClick={() => setTab(k)}
+            >
+              {t}
+            </View>
+          ))}
+        </View>
+        {
+          <Link
+            onClick={() =>
+              open("edit", {
+                type: tab === "visits" ? "booking" : "reminder",
+                ...(person ? { id: person } : {}),
+              })
+            }
           >
-            {t}
-          </View>
-        ))}
+            {tab === "visits" ? "预约服务" : "新建提醒"}
+          </Link>
+        }
       </View>
       <View className="filter-row">
         {["待处理", "已结束"].map((t) => (

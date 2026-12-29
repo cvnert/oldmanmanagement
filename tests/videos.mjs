@@ -85,10 +85,19 @@ try {
   await staff.route("**/test-video.webm", (r) =>
     r.fulfill({ status: 200, contentType: "video/webm", body: sample }),
   );
+  const parts = [];
   await staff.route(
-    "https://test-123456.cos.ap-guangzhou.myqcloud.com/**",
-    (r) =>
-      r.fulfill({
+    "https://media.example.com/**",
+    (r) => {
+      const req = r.request();
+      const query = new URL(req.url()).searchParams;
+      if (req.method() === "PUT")
+        parts.push([
+          query.get("uploadId"),
+          Number(query.get("partNumber")),
+          req.postDataBuffer().length,
+        ]);
+      return r.fulfill({
         status: 200,
         headers: {
           "access-control-allow-origin": base,
@@ -97,10 +106,19 @@ try {
             r.request().headers()["access-control-request-headers"] ||
             "authorization,content-type,x-cos-security-token,x-cos-meta-fileid",
           "access-control-expose-headers": "ETag",
-          ETag: '"' + createHash("md5").update(sample).digest("hex") + '"',
+          ETag:
+            '"' +
+            createHash("md5")
+              .update(req.postDataBuffer() || sample)
+              .digest("hex") +
+            '"',
         },
-        body: "",
-      }),
+        body:
+          req.method() === "POST"
+            ? "<CompleteMultipartUploadResult><ETag>done</ETag></CompleteMultipartUploadResult>"
+            : "",
+      });
+    },
   );
   await page.getByRole("button", { name: "播放八段锦练习" }).click();
   await page
@@ -145,7 +163,10 @@ try {
     .getByText("工作人员开放视频后，会显示在这里")
     .waitFor();
   await page.getByRole("button", { name: "向家属开放" }).click();
-  await page.getByRole("dialog").getByText(/视频甲.*所有有效绑定设备/).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByText(/视频甲.*所有有效绑定设备/)
+    .waitFor();
   const publish = page
     .getByRole("dialog")
     .getByRole("button", { name: "确认开放" });
@@ -175,7 +196,10 @@ try {
   await page.getByLabel("视频文件", { exact: true }).setInputFiles({
     name: "exercise.webm",
     mimeType: "video/webm",
-    buffer: sample,
+    buffer: Buffer.concat([
+      sample,
+      Buffer.alloc(6 * 1024 * 1024 - sample.length),
+    ]),
   });
   const submitted = page
     .waitForResponse(
@@ -187,6 +211,10 @@ try {
     });
   await page.getByRole("button", { name: "开始上传" }).click();
   assert.equal((await submitted).status(), 200);
+  assert.deepEqual(parts.sort(), [
+    ["test-parts", 1, 5242880],
+    ["test-parts", 2, 1048576],
+  ]);
   await page.getByRole("dialog").waitFor({ state: "detached" });
 
   // The Taro H5 build executes the same family list and playback screen.

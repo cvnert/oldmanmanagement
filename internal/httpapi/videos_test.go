@@ -21,9 +21,19 @@ import (
 )
 
 type fakeVideo struct {
+	hls                             string
+	hlsCalls                        int
 	apply, commit, process, deleted int
 	unavailable, failed             bool
 	base                            string
+}
+
+func (v *fakeVideo) HLS(context.Context, string, time.Time) (string, error) {
+	v.hlsCalls++
+	if v.hls == "" {
+		return "", video.ErrConfiguration
+	}
+	return v.hls, nil
 }
 
 func (v *fakeVideo) Check(context.Context) error {
@@ -33,23 +43,27 @@ func (v *fakeVideo) Check(context.Context) error {
 	return nil
 }
 func (v *fakeVideo) Host() string             { return "media.example.com" }
-func (v *fakeVideo) Limits() (int64, float64) { return 512 << 20, 1200 }
-func (v *fakeVideo) Apply(_ context.Context, ext, key string) (video.Upload, error) {
+func (v *fakeVideo) Limits() (int64, float64) { return 5 << 30, 1800 }
+func (v *fakeVideo) Apply(_ context.Context, ext, key string, size int64) (video.Upload, error) {
 	v.apply++
-	return video.Upload{Session: "private-session-" + key, Bucket: "test-123456", Region: "ap-guangzhou", Key: key + "." + ext, SecretID: "temporary", SecretKey: "temporary", Token: "temporary-token", Start: time.Now().Unix(), Expires: time.Now().Add(time.Hour).Unix()}, nil
+	var uploadID string
+	if size > 5<<20 {
+		uploadID = "test-parts"
+	}
+	return video.Upload{Domain: "media.example.com", UploadID: uploadID, Session: "private-session-" + key, Bucket: "test-123456", Region: "ap-guangzhou", Key: key + "." + ext, SecretID: "temporary", SecretKey: "temporary", Token: "temporary-token", Start: time.Now().Unix(), Expires: time.Now().Add(time.Hour).Unix()}, nil
 }
 func (v *fakeVideo) Commit(_ context.Context, s string) (string, error) {
 	v.commit++
 	return "cloud-" + s, nil
 }
-func (v *fakeVideo) Process(_ context.Context, id, key string, size int64) (string, error) {
+func (v *fakeVideo) Process(_ context.Context, id, key string, size int64, session string) (string, error) {
 	v.process++
 	return "task-" + key, nil
 }
 func (v *fakeVideo) Inspect(context.Context, string, string) (video.Media, error) {
 	return video.Media{Ready: !v.failed, Failed: v.failed, Path: "/protected/video.mp4", Cover: "/protected/cover.jpg", Duration: 60, Size: 1000}, nil
 }
-func (v *fakeVideo) Delete(context.Context, string) error { v.deleted++; return nil }
+func (v *fakeVideo) Delete(context.Context, string, string) error { v.deleted++; return nil }
 func (v *fakeVideo) Playback(p, c string, now time.Time) (video.Playback, error) {
 	return video.Playback{URL: v.base + "/test-video.webm", Cover: "", Expires: now.Add(5 * time.Minute).Unix()}, nil
 }
@@ -179,7 +193,14 @@ func TestVideosPermissionsAndLifecycle(t *testing.T) {
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.first}}, 409)
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.third}, "confirmed": true}, 400)
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.first}, "confirmed": true}, 200)
-	f.family(t, 0, "videoPlayback", id, 200)
+	var grant video.Playback
+	if err := json.Unmarshal(f.family(t, 0, "videoPlayback", id, 200), &grant); err != nil || grant.HLS != "" || grant.URL == "" {
+		t.Fatal("MP4 fallback missing", err)
+	}
+	f.provider.hls = "https://media.example.com/view-1.m3u8"
+	if err := json.Unmarshal(f.family(t, 0, "videoPlayback", id, 200), &grant); err != nil || grant.HLS != f.provider.hls || grant.URL == "" {
+		t.Fatal("HLS grant missing", err)
+	}
 	if _, e := f.tx.Exec(ctx, `INSERT INTO community.devices(resident,label,secret,paired,expires) VALUES($1,'第二位家属',$2,true,now()+interval '1 day')`, f.first, digest("second-device")); e != nil {
 		t.Fatal(e)
 	}
@@ -206,8 +227,12 @@ func TestVideosPermissionsAndLifecycle(t *testing.T) {
 	}
 	f.call(t, "POST", "/api/family", "", 0, map[string]any{"token": "video-token-0", "mode": "videos"}, 401)
 	// Revoking sharing must stop new playback grants immediately.
+	calls := f.provider.hlsCalls
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{}}, 200)
 	f.family(t, 0, "videoPlayback", id, 404)
+	if f.provider.hlsCalls != calls {
+		t.Fatal("signed HLS after revocation")
+	}
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.first}, "confirmed": true}, 200)
 	f.provider.unavailable = true
 	f.family(t, 0, "videoPlayback", id, 503)
@@ -268,4 +293,38 @@ func TestVideoBrowser(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	t.Log(string(out))
+}
+
+type deletingPackager struct {
+	tx      pgx.Tx
+	stop    context.CancelFunc
+	cleaned string
+}
+
+func (*deletingPackager) HLSEnabled() bool { return true }
+func (h *deletingPackager) PackageHLS(ctx context.Context, path string, _ int64) error {
+	// A delete finishes while the last segment is still in flight.
+	_, err := h.tx.Exec(ctx, "UPDATE community.videos SET state='deleted' WHERE media_path=$1", path)
+	return err
+}
+func (h *deletingPackager) DeleteHLS(_ context.Context, path string) error {
+	h.cleaned = path
+	h.stop()
+	return nil
+}
+func TestVideoDeleteDuringPackaging(t *testing.T) {
+	f := videosFixture(t)
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	path := "videos/ABCDEFGHIJKLMNOPQRSTUVWXYZ/play.mp4"
+	_, err := f.tx.Exec(ctx, `INSERT INTO community.videos(site,title,recorded,creator,upload_key,expected_size,state,media_path,size_bytes)
+ VALUES($1,'打包测试',current_date,$2,'packaging-test',1234,'ready',$3,1234)`, f.site, f.worker, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &deletingPackager{tx: f.tx, stop: stop}
+	runPackaging(ctx, f.tx, h)
+	if h.cleaned != path {
+		t.Fatal("late HLS objects were not cleaned up")
+	}
 }

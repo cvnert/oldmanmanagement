@@ -405,6 +405,7 @@ function UploadVideo({ person, limits, close }) {
       const cos = new COS({
         Protocol: "https:",
         AutoSwitchHost: false,
+        ...(u.domain ? { Domain: u.domain } : {}),
         getAuthorization: (_, callback) =>
           callback({
             TmpSecretId: u.secretId,
@@ -422,6 +423,21 @@ function UploadVideo({ person, limits, close }) {
             Region: u.region,
             Key: u.key,
             Body: file,
+            ...(u.uploadId
+              ? {
+                  UploadData: {
+                    UploadId: u.uploadId,
+                    PartList: Array.from(
+                      { length: Math.ceil(file.size / (5 * 1024 * 1024)) },
+                      (_, i) => ({
+                        PartNumber: i + 1,
+                        Uploaded: false,
+                        ETag: null,
+                      }),
+                    ),
+                  },
+                }
+              : {}),
             SliceSize: 5 * 1024 * 1024,
             onTaskReady: (task) => {
               job.current.task = task;
@@ -455,7 +471,7 @@ function UploadVideo({ person, limits, close }) {
     >
       <p className="video-hint">
         支持 MP4、MOV、M4V、WebM，最大 {Math.floor(limits.maxBytes / 1048576)}{" "}
-        MB、{Math.floor(limits.maxSeconds / 60)} 分钟。上传完成后默认内部可见。
+        MiB、{Math.floor(limits.maxSeconds / 60)} 分钟。上传完成后默认内部可见。
       </p>
       <Form
         form={form}
@@ -522,6 +538,10 @@ function Player({ video, getPlayback, close }) {
   const [play, setPlay] = useState();
   const [error, setError] = useState("");
   const element = useRef();
+  const [useHls, setUseHls] = useState(() =>
+    Boolean(document.createElement("video").canPlayType("application/vnd.apple.mpegurl")),
+  );
+  const streaming = useHls && !!play?.hls;
   const resume = useRef({ time: 0, paused: false });
   const expiry = useRef(0);
   const latest = useRef(getPlayback);
@@ -584,11 +604,11 @@ function Player({ video, getPlayback, close }) {
         <video
           ref={element}
           className="care-video-player"
-          src={play.url}
+          src={streaming ? play.hls : play.url}
           poster={play.cover || undefined}
           controls
           playsInline
-          autoPlay
+          autoPlay={!resume.current.paused}
           controlsList="nodownload"
           disablePictureInPicture
           onLoadedMetadata={() => {
@@ -596,6 +616,12 @@ function Player({ video, getPlayback, close }) {
             if (resume.current.paused) element.current.pause();
           }}
           onError={() => {
+            if (streaming) {
+              const time = element.current?.currentTime;
+              if (time > 0) resume.current.time = time;
+              setUseHls(false);
+              return;
+            }
             setError("播放中断，请检查网络后重新打开视频");
             element.current?.pause();
           }}

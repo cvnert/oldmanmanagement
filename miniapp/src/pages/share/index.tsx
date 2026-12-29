@@ -30,6 +30,7 @@ type Invitation = {
   invite: string;
   url: string;
   miniCode: string;
+  remainingMs?: number;
   until: number;
   label: string;
 };
@@ -52,7 +53,7 @@ export default function FamilyShare() {
     );
     return () => clearTimeout(timer);
   }, [invitation]);
-  const [legacy, setLegacy] = useState(false);
+
   const [issued, setGrant] = useState<Grant>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -115,7 +116,7 @@ export default function FamilyShare() {
       ))
     )
       return;
-    const until = Date.now() + 900000;
+    const started = Date.now();
     const result = await api<Invitation>("devices", "POST", {
       resident,
       label: label.trim(),
@@ -124,12 +125,38 @@ export default function FamilyShare() {
     });
     if (!result.invite) {
       await refresh();
-      throw new Error("服务端尚未升级，请使用备用授权码");
+      throw new Error("服务暂不可用，请稍后重试");
     }
-    setInvitation({ ...result, until, label: label.trim() });
+    setInvitation({
+      ...result,
+      until: started + (result.remainingMs ?? 900000),
+      label: label.trim(),
+    });
     setLabel("");
     setPersonal(false);
     await refresh();
+  }
+  async function reopen(device: Device) {
+    const started = Date.now();
+    setInvitation(undefined);
+    try {
+      const result = await api<Invitation>("devices", "POST", {
+        resident,
+        viewInvitation: device.id,
+      });
+      const until = started + (result.remainingMs ?? 0);
+      if (!result.invite || result.id !== device.id || until <= Date.now())
+        throw new Error("邀请已失效，请刷新后重试");
+      setInvitation({ ...result, until });
+      Taro.nextTick(() => Taro.pageScrollTo({ scrollTop: 0, duration: 200 }));
+    } catch (e) {
+      await refresh();
+      await Taro.showModal({
+        title: "无法查看二维码",
+        content: errorText(e),
+        showCancel: false,
+      });
+    }
   }
   const qr = useMemo(() => (info?.url ? makeQR(info.url) : null), [info?.url]);
   async function run(action: () => Promise<unknown>) {
@@ -220,72 +247,66 @@ export default function FamilyShare() {
         <>
           {!session()?.demo && info.invitations && (
             <>
-              {!legacy && (
-                <Section title={info.name + " · 邀请绑定"}>
-                  {active && Date.now() < active.until ? (
-                    <>
-                      <Text className="name">{active.label} · 专属邀请</Text>
-                      <Image
-                        className="share-qr"
-                        mode="aspectFit"
-                        src={image}
-                      />
-                      <Text className="note">
-                        {active.miniCode
-                          ? "微信扫一扫，确认后进入小程序。"
-                          : "请在小程序内扫码绑定。微信扫一扫将绑定网页版。"}{" "}
-                      </Text>
-                      <Text className="fine">
-                        15
-                        分钟内仅可绑定一台设备。持码人可查看已共享资料，请核实身份，勿发群聊。
-                      </Text>
+              <Section title={info.name + " · 邀请绑定"}>
+                {active && Date.now() < active.until ? (
+                  <>
+                    <Text className="name">{active.label} · 专属邀请</Text>
+                    <Image className="share-qr" mode="aspectFit" src={image} />
+                    <Text className="note">
+                      {active.miniCode
+                        ? "微信扫一扫，确认后进入小程序。"
+                        : "请在小程序内扫码绑定。微信扫一扫将绑定网页版。"}{" "}
+                    </Text>
+                    <Text className="fine">
+                      有效至 {new Date(active.until).toTimeString().slice(0, 8)}
+                      ，仅可绑定一台设备。持码人可查看已共享资料，请核实身份，勿发群聊。
+                    </Text>
+                    <View className="action-stack action-after-note">
                       {process.env.TARO_ENV === "weapp" && (
                         <Button className="btn primary" openType="share">
                           微信发送专属邀请
                         </Button>
                       )}
                       <ButtonX muted onClick={() => setInvitation(undefined)}>
-                        邀请其他人
+                        返回邀请列表
                       </ButtonX>
-                    </>
-                  ) : (
-                    <>
-                      <View className="info-row">
-                        <Text>长者本人设备</Text>
-                        <Switch
-                          checked={personal}
-                          onChange={(e) => {
-                            setPersonal(e.detail.value);
-                            setLabel(e.detail.value ? "本人" : "");
-                          }}
-                        />
-                      </View>
-                      <Field
-                        label="使用人"
-                        value={label}
-                        onChange={setLabel}
-                        max={32}
-                        placeholder="如女儿、儿子"
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <View className="info-row">
+                      <Text>长者本人设备</Text>
+                      <Switch
+                        checked={personal}
+                        onChange={(e) => {
+                          setPersonal(e.detail.value);
+                          setLabel(e.detail.value ? "本人" : "");
+                        }}
                       />
-                      <Text className="fine">
-                        核实身份后，面对面扫码或通过微信单独发送邀请。无需手输授权码。
-                      </Text>
-                      <ButtonX
-                        disabled={busy || !label.trim()}
-                        onClick={() => run(invite)}
-                      >
-                        生成专属邀请
-                      </ButtonX>
-                    </>
-                  )}
-                </Section>
-              )}
-              <ButtonX muted onClick={() => setLegacy(!legacy)}>
-                {legacy ? "收起备用方式" : "使用旧二维码和授权码"}
-              </ButtonX>
+                    </View>
+                    <Field
+                      label="使用人"
+                      value={label}
+                      onChange={setLabel}
+                      max={32}
+                      placeholder="如女儿、儿子"
+                    />
+                    <Text className="fine">
+                      核实身份后，面对面扫码或通过微信单独发送邀请。无需手输授权码。
+                    </Text>
+                    <ButtonX
+                      className="action-after-note"
+                      disabled={busy || !label.trim()}
+                      onClick={() => run(invite)}
+                    >
+                      生成专属邀请
+                    </ButtonX>
+                  </>
+                )}
+              </Section>
             </>
           )}
-          {(legacy || session()?.demo || !info.invitations) && (
+          {(session()?.demo || !info.invitations) && (
             <>
               <Section title={info.name}>
                 <Text className="sub">
@@ -391,13 +412,34 @@ export default function FamilyShare() {
                 )}
                 {info.devices.map((device) => (
                   <View key={device.id} className="row share-device">
-                    <View className="grow">
+                    <View
+                      className="grow"
+                      onClick={() => {
+                        if (
+                          !device.paired &&
+                          info.invitations &&
+                          !session()?.demo
+                        )
+                          run(() => reopen(device));
+                      }}
+                    >
                       {device.label}
                       <Text className="sub">
                         {device.paired ? "已绑定" : "待绑定"}
                       </Text>
                     </View>
-                    <Link onClick={() => run(() => revoke(device))}>撤销</Link>
+                    <View className="share-device-links">
+                      {!device.paired &&
+                        info.invitations &&
+                        !session()?.demo && (
+                          <Link onClick={() => run(() => reopen(device))}>
+                            查看二维码
+                          </Link>
+                        )}
+                      <Link onClick={() => run(() => revoke(device))}>
+                        撤销
+                      </Link>
+                    </View>
                   </View>
                 ))}
               </Section>

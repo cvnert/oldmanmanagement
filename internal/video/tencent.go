@@ -2,35 +2,41 @@ package video
 
 import (
 	"context"
-	"crypto/md5" // Tencent VOD's documented URL signing protocol.
-	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
-	vod "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vod/v20180717"
+	mps "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/mps/v20190612"
+	sts "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/sts/v20180813"
+	cos "github.com/tencentyun/cos-go-sdk-v5"
 )
 
 var ErrLimits = errors.New("视频超过大小或时长限制")
 var ErrConfiguration = errors.New("视频服务配置未就绪，请联系管理员")
+var sourceName = regexp.MustCompile("^[A-Z2-7]{26}[.](mp4|mov|m4v|webm)$")
+var playbackName = regexp.MustCompile("^videos/([A-Z2-7]{26})/play[.]mp4$")
+
+const maxVideoSeconds = 30 * 60
 
 type Tencent struct {
-	client                   *vod.Client
-	app, transcode, snapshot uint64
-	host, key                string
-	maxBytes                 int64
-	maxSeconds               float64
-	mu                       sync.Mutex
-	checked                  time.Time
+	ffmpeg, cdnHost, cdnKey    string
+	store                      *cos.Client
+	delivery                   *cos.Client
+	domain                     string
+	sts                        *sts.Client
+	mps                        *mps.Client
+	bucket, region, id, secret string
+	transcode, snapshot        uint64
+	maxBytes                   int64
+	maxSeconds                 float64
 }
 
 func value[T any](p *T) (v T) {
@@ -41,280 +47,200 @@ func value[T any](p *T) (v T) {
 }
 func ptr[T any](v T) *T { return &v }
 
-// FromEnv does not create cloud resources. An omitted flag leaves videos disabled.
 func FromEnv() (Provider, error) {
 	if os.Getenv("VIDEOS_ENABLED") != "1" {
 		return nil, nil
 	}
-	v := &Tencent{host: os.Getenv("VOD_PLAYBACK_HOST"), key: os.Getenv("VOD_PLAYBACK_KEY"), maxBytes: 512 << 20, maxSeconds: 1200}
-	var err error
-	if !regexp.MustCompile(`^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`).MatchString(v.host) || !regexp.MustCompile(`^[a-zA-Z0-9]{8,40}$`).MatchString(v.key) {
+	v := &Tencent{bucket: os.Getenv("VIDEO_COS_BUCKET"), region: os.Getenv("VIDEO_COS_REGION"), id: os.Getenv("VIDEO_SECRET_ID"), secret: os.Getenv("VIDEO_SECRET_KEY"), maxBytes: 5 << 30, maxSeconds: maxVideoSeconds}
+	if !regexp.MustCompile("^[a-z0-9][a-z0-9-]*-[0-9]+$").MatchString(v.bucket) || !regexp.MustCompile("^[a-z]+-[a-z0-9-]+$").MatchString(v.region) || v.id == "" || v.secret == "" {
 		return nil, ErrConfiguration
 	}
-	for name, dst := range map[string]*uint64{"VOD_SUB_APP_ID": &v.app, "VOD_TRANSCODE_DEFINITION": &v.transcode, "VOD_SNAPSHOT_DEFINITION": &v.snapshot} {
-		*dst, err = strconv.ParseUint(os.Getenv(name), 10, 64)
-		if err != nil {
-			return nil, fmt.Errorf("请配置 %s", name)
+	for k, d := range map[string]*uint64{"MPS_TRANSCODE_DEFINITION": &v.transcode, "MPS_SNAPSHOT_DEFINITION": &v.snapshot} {
+		n, e := strconv.ParseUint(os.Getenv(k), 10, 63)
+		if e != nil || n == 0 {
+			return nil, fmt.Errorf("请配置 %s", k)
 		}
-	}
-	if v.app == 0 || v.transcode == 0 {
-		return nil, ErrConfiguration
+		*d = n
 	}
 	if x := os.Getenv("VIDEO_MAX_BYTES"); x != "" {
-		v.maxBytes, err = strconv.ParseInt(x, 10, 64)
-		if err != nil || v.maxBytes <= 0 {
+		n, e := strconv.ParseInt(x, 10, 64)
+		if e != nil || n <= 0 || n > v.maxBytes {
 			return nil, ErrConfiguration
 		}
+		v.maxBytes = n
 	}
 	if x := os.Getenv("VIDEO_MAX_SECONDS"); x != "" {
-		n, e := strconv.ParseInt(x, 10, 32)
-		if e != nil || n <= 0 {
+		n, e := strconv.Atoi(x)
+		if e != nil || n <= 0 || n > maxVideoSeconds {
 			return nil, ErrConfiguration
 		}
 		v.maxSeconds = float64(n)
 	}
-	id, secret := os.Getenv("VOD_SECRET_ID"), os.Getenv("VOD_SECRET_KEY")
-	if id == "" || secret == "" {
+	creds := common.NewCredential(v.id, v.secret)
+	profileForAPI := func() *profile.ClientProfile { p := profile.NewClientProfile(); p.HttpProfile.ReqTimeout = 8; return p }
+	var err error
+	v.sts, err = sts.NewClient(creds, v.region, profileForAPI())
+	if err != nil {
+		return nil, err
+	}
+	v.mps, err = mps.NewClient(creds, v.region, profileForAPI())
+	if err != nil {
+		return nil, err
+	}
+	v.store = v.cosClient(8 * time.Second)
+	v.ffmpeg = os.Getenv("VIDEO_HLS_FFMPEG")
+	v.cdnHost = os.Getenv("VIDEO_CDN_DOMAIN")
+	v.cdnKey = os.Getenv("VIDEO_CDN_KEY")
+	if v.cdnHost != "" && (v.cdnHost != "cdn.cvnert.com.cn" || !regexp.MustCompile("^[a-zA-Z0-9]{24,32}$").MatchString(v.cdnKey)) {
 		return nil, ErrConfiguration
 	}
-	p := profile.NewClientProfile()
-	p.HttpProfile.ReqTimeout = 8
-	region := os.Getenv("VOD_REGION")
-	if region == "" {
-		region = "ap-guangzhou"
+	v.domain = os.Getenv("VIDEO_COS_DOMAIN")
+	if v.domain != "" && (len(v.domain) > 253 || !regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`).MatchString(v.domain)) {
+		return nil, ErrConfiguration
 	}
-	v.client, err = vod.NewClient(common.NewCredential(id, secret), region, p)
-	return v, err
+	// Sign for the actual client host. Bucket management and copies use the native endpoint.
+	v.delivery = cos.NewClient(&cos.BaseURL{BucketURL: &url.URL{Scheme: "https", Host: v.Host()}}, nil)
+	return v, nil
 }
-func (v *Tencent) Host() string             { return v.host }
+func (v *Tencent) cosClient(timeout time.Duration) *cos.Client {
+	return cos.NewClient(&cos.BaseURL{BucketURL: &url.URL{Scheme: "https", Host: v.bucketHost()}}, &http.Client{Timeout: timeout, Transport: &cos.AuthorizationTransport{SecretID: v.id, SecretKey: v.secret}})
+}
+
+func (v *Tencent) Host() string {
+	if v.domain != "" {
+		return v.domain
+	}
+	return v.bucketHost()
+}
+func (v *Tencent) bucketHost() string       { return v.bucket + ".cos." + v.region + ".myqcloud.com" }
 func (v *Tencent) Limits() (int64, float64) { return v.maxBytes, v.maxSeconds }
 
-// Check all application domains, including default domains. Cache success briefly.
-// A dedicated VOD application avoids mixing private care videos with public media.
+// Require a dedicated private bucket. Reject public ACLs and bucket policy grants.
 func (v *Tencent) Check(ctx context.Context) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if time.Since(v.checked) < time.Minute {
-		return nil
-	}
-	found := false
-	for offset := uint64(0); ; offset += 100 {
-		q := vod.NewDescribeVodDomainsRequest()
-		q.SubAppId = &v.app
-		q.Limit = ptr(uint64(100))
-		q.Offset = &offset
-		res, err := v.client.DescribeVodDomainsWithContext(ctx, q)
-		if err != nil {
-			return ErrConfiguration
-		}
-		if res.Response == nil {
-			return ErrConfiguration
-		}
-		for _, d := range res.Response.DomainSet {
-			if d == nil {
-				continue
-			}
-			// Any configured distribution domain must require signed URLs.
-			if d.UrlSignatureAuthPolicy == nil || value(d.UrlSignatureAuthPolicy.Status) != "Enabled" {
-				return ErrConfiguration
-			}
-			if value(d.Domain) == v.host {
-				if value(d.UrlSignatureAuthPolicy.EncryptedKey) != v.key || d.HTTPSConfig == nil {
-					return ErrConfiguration
-				}
-				found = true
-			}
-		}
-		if offset+100 >= value(res.Response.TotalCount) {
-			break
-		}
-	}
-	if !found {
+	acl, _, e := v.store.Bucket.GetACL(ctx)
+	if e != nil || acl.Owner == nil || acl.Owner.ID == "" {
 		return ErrConfiguration
 	}
-	v.checked = time.Now()
+	for _, g := range acl.AccessControlList {
+		if g.Grantee == nil || g.Grantee.URI != "" || g.Grantee.ID != acl.Owner.ID {
+			return ErrConfiguration
+		}
+	}
+	pol, r, e := v.store.Bucket.GetPolicy(ctx)
+	if e != nil {
+		if r != nil && r.StatusCode == 404 {
+			return nil
+		}
+		return ErrConfiguration
+	}
+	for _, s := range pol.Statement {
+		if !strings.EqualFold(s.Effect, "deny") {
+			return ErrConfiguration
+		}
+	}
 	return nil
 }
-func (v *Tencent) Apply(ctx context.Context, ext, key string) (Upload, error) {
-	q := vod.NewApplyUploadRequest()
-	q.SubAppId = &v.app
-	q.MediaType = &ext
-	q.MediaName = &key
-	q.SourceContext = &key
-	r, e := v.client.ApplyUploadWithContext(ctx, q)
+
+func (v *Tencent) Apply(ctx context.Context, ext, key string, size int64) (Upload, error) {
+	name := key + "." + ext
+	if !sourceName.MatchString(name) || size <= 0 || size > v.maxBytes {
+		return Upload{}, ErrLimits
+	}
+	object := "incoming/" + name
+	actions := `"name/cos:PutObject"`
+	if size > 5<<20 {
+		actions = `"name/cos:UploadPart","name/cos:CompleteMultipartUpload","name/cos:AbortMultipartUpload"`
+	}
+	app := v.bucket[strings.LastIndex(v.bucket, "-")+1:]
+	policy := fmt.Sprintf(`{"version":"2.0","statement":[{"effect":"allow","action":[%s],"resource":["qcs::cos:%s:uid/%s:%s/%s"]}]}`, actions, v.region, app, v.bucket, object)
+	q := sts.NewGetFederationTokenRequest()
+	q.Name = ptr("CareVideo")
+	q.Policy = ptr(url.QueryEscape(policy))
+	q.DurationSeconds = ptr(uint64(7200))
+	start := time.Now().Unix()
+	r, e := v.sts.GetFederationTokenWithContext(ctx, q)
 	if e != nil {
 		return Upload{}, e
 	}
-	if r.Response == nil || r.Response.TempCertificate == nil {
+	if r.Response == nil || r.Response.Credentials == nil {
 		return Upload{}, ErrConfiguration
 	}
-	a := r.Response
-	c := a.TempCertificate
-	if value(a.StorageBucket) == "" || value(a.StorageRegion) == "" || value(a.MediaStoragePath) == "" || value(a.VodSessionKey) == "" || value(c.SecretId) == "" || value(c.SecretKey) == "" || value(c.Token) == "" || int64(value(c.ExpiredTime)) <= time.Now().Add(time.Minute).Unix() {
+	c := r.Response.Credentials
+	u := Upload{Domain: v.domain, Bucket: v.bucket, Region: v.region, Key: object, Session: name, SecretID: value(c.TmpSecretId), SecretKey: value(c.TmpSecretKey), Token: value(c.Token), Start: start, Expires: int64(value(r.Response.ExpiredTime))}
+	if u.SecretID == "" || u.SecretKey == "" || u.Token == "" || u.Expires <= start {
 		return Upload{}, ErrConfiguration
 	}
-	return Upload{Bucket: value(a.StorageBucket), Region: value(a.StorageRegion), Key: value(a.MediaStoragePath), SecretID: value(c.SecretId), SecretKey: value(c.SecretKey), Token: value(c.Token), Start: time.Now().Add(-time.Minute).Unix(), Expires: int64(value(c.ExpiredTime)), Session: value(a.VodSessionKey)}, nil
+	// Initialize here so the client never needs permission to list other multipart uploads.
+	if size > 5<<20 {
+		part, _, err := v.store.Object.InitiateMultipartUpload(ctx, object, nil)
+		if err != nil {
+			return Upload{}, err
+		}
+		if part.UploadID == "" {
+			return Upload{}, ErrConfiguration
+		}
+		u.UploadID = part.UploadID
+	}
+	return u, nil
 }
-func (v *Tencent) Commit(ctx context.Context, session string) (string, error) {
-	q := vod.NewCommitUploadRequest()
-	q.SubAppId = &v.app
-	q.VodSessionKey = &session
-	r, e := v.client.CommitUploadWithContext(ctx, q)
-	if e != nil {
-		return "", e
+func (v *Tencent) Commit(_ context.Context, name string) (string, error) {
+	if !sourceName.MatchString(name) {
+		return "", ErrConfiguration
 	}
-	if r.Response == nil || value(r.Response.FileId) == "" {
-		return "", errors.New("视频提交未完成")
-	}
-	return *r.Response.FileId, nil
+	return name, nil
 }
-func (v *Tencent) info(ctx context.Context, id string) (*vod.MediaInfo, error) {
-	q := vod.NewDescribeMediaInfosRequest()
-	q.SubAppId = &v.app
-	q.FileIds = []*string{&id}
-	r, e := v.client.DescribeMediaInfosWithContext(ctx, q)
-	if e != nil {
-		return nil, e
-	}
-	if r.Response == nil || len(r.Response.MediaInfoSet) != 1 || r.Response.MediaInfoSet[0] == nil {
-		return nil, errors.New("云端视频信息尚未就绪")
-	}
-	return r.Response.MediaInfoSet[0], nil
-}
-func (v *Tencent) Process(ctx context.Context, id, key string, expected int64) (string, error) {
-	m, e := v.info(ctx, id)
-	if e != nil {
-		return "", e
-	}
-	if m.MetaData == nil {
-		return "", errors.New("正在读取视频信息")
-	}
-	if value(m.MetaData.Size) != expected || value(m.MetaData.Size) > v.maxBytes || value(m.MetaData.Duration) > v.maxSeconds || value(m.MetaData.Duration) <= 0 || len(m.MetaData.VideoStreamSet) == 0 {
-		return "", ErrLimits
-	}
-	if m.BasicInfo == nil || m.BasicInfo.SourceInfo == nil || value(m.BasicInfo.SourceInfo.SourceContext) != key {
-		return "", errors.New("云端视频归属不匹配")
-	}
-	// Recover a completed task if a previous response was lost.
-	if v.media(m).Ready {
-		return "completed", nil
-	}
-	q := vod.NewProcessMediaRequest()
-	q.SubAppId = &v.app
-	q.FileId = &id
-	q.SessionContext = &key
-	q.TasksNotifyMode = ptr("None")
-	q.MediaProcessTask = &vod.MediaProcessTaskInput{TranscodeTaskSet: []*vod.TranscodeTaskInput{{Definition: &v.transcode}}, CoverBySnapshotTaskSet: []*vod.CoverBySnapshotTaskInput{{Definition: &v.snapshot, PositionType: ptr("Time"), PositionValue: ptr(float64(0))}}}
-	r, e := v.client.ProcessMediaWithContext(ctx, q)
-	if e != nil {
-		return "", e
-	}
-	if r.Response == nil || value(r.Response.TaskId) == "" {
-		return "", errors.New("视频处理任务未建立")
-	}
-	return *r.Response.TaskId, nil
-}
-func (v *Tencent) media(m *vod.MediaInfo) Media {
-	out := Media{}
-	if m == nil || m.TranscodeInfo == nil || m.BasicInfo == nil {
-		return out
-	}
-	for _, t := range m.TranscodeInfo.TranscodeSet {
-		if t == nil || value(t.Definition) != int64(v.transcode) || strings.ToLower(value(t.Container)) != "mp4" || len(t.VideoStreamSet) == 0 {
-			continue
-		}
-		valid := true
-		for _, s := range t.VideoStreamSet {
-			codec := strings.ToLower(value(s.Codec))
-			if codec != "h264" && codec != "avc" && codec != "avc1" {
-				valid = false
-			}
-		}
-		for _, s := range t.AudioStreamSet {
-			if strings.ToLower(value(s.Codec)) != "aac" {
-				valid = false
-			}
-		}
-		if !valid {
-			continue
-		}
-		out.Path = mediaPath(value(t.Url))
-		out.Cover = mediaPath(value(m.BasicInfo.CoverUrl))
-		out.Duration = value(t.Duration)
-		out.Size = value(t.Size)
-		out.Ready = out.Path != "" && out.Cover != "" && out.Duration > 0 && out.Duration <= v.maxSeconds
-		return out
-	}
-	return out
-}
-func (v *Tencent) Inspect(ctx context.Context, id, task string) (Media, error) {
-	if task != "completed" {
-		q := vod.NewDescribeTaskDetailRequest()
-		q.SubAppId = &v.app
-		q.TaskId = &task
-		r, e := v.client.DescribeTaskDetailWithContext(ctx, q)
-		if e != nil {
-			return Media{}, e
-		}
-		if r.Response == nil || value(r.Response.Status) != "FINISH" {
-			return Media{}, nil
-		}
-		p := r.Response.ProcedureTask
-		if p == nil || value(p.FileId) != id || value(p.ErrCode) != 0 {
-			return Media{Failed: true}, nil
-		}
-		for _, x := range p.MediaProcessResultSet {
-			if x.TranscodeTask != nil && value(x.TranscodeTask.Status) == "FAIL" {
-				return Media{Failed: true}, nil
-			}
-		}
-	}
-	m, e := v.info(ctx, id)
-	if e != nil {
-		return Media{}, e
-	}
-	out := v.media(m)
-	if !out.Ready {
-		out.Failed = true
-	}
-	return out, nil
-}
-func (v *Tencent) Delete(ctx context.Context, id string) error {
-	q := vod.NewDeleteMediaRequest()
-	q.SubAppId = &v.app
-	q.FileId = &id
-	_, e := v.client.DeleteMediaWithContext(ctx, q)
+func (v *Tencent) copy(ctx context.Context, from, to, etag, contentType string) error {
+	opts := &cos.ObjectCopyOptions{ObjectCopyHeaderOptions: &cos.ObjectCopyHeaderOptions{XCosCopySourceIfMatch: etag, XCosMetadataDirective: "Replaced", ContentType: contentType, CacheControl: "private, no-store"}}
+	_, _, e := v.store.Object.Copy(ctx, to, v.bucketHost()+"/"+from, opts)
 	return e
 }
-func mediaPath(raw string) string {
-	u, e := url.Parse(raw)
-	if e != nil || u.Host == "" || u.Path == "" {
-		return ""
+func (v *Tencent) Delete(ctx context.Context, name, task string) error {
+	if !sourceName.MatchString(name) {
+		return ErrConfiguration
 	}
-	return u.EscapedPath()
-}
-func signed(host, key, p string, expiry time.Time, nonce string) (string, error) {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "?#\\\r\n") || path.Clean(p) != p {
-		return "", errors.New("播放路径无效")
+	// A running MPS job can recreate its outputs after a premature delete.
+	if task != "" {
+		done, _, err := v.finished(ctx, name, task)
+		if err != nil {
+			return err
+		}
+		if !done {
+			return errors.New("等待处理任务结束后清理文件")
+		}
 	}
-	t := strconv.FormatInt(expiry.Unix(), 16)
-	dir := p[:strings.LastIndex(p, "/")+1]
-	sum := md5.Sum([]byte(key + dir + t + nonce))
-	return fmt.Sprintf("https://%s%s?t=%s&us=%s&sign=%x", host, p, t, nonce, sum), nil
+	dir := "videos/" + strings.Split(name, ".")[0] + "/"
+	if v.HLSEnabled() {
+		if err := v.DeleteHLS(ctx, dir+"play.mp4"); err != nil {
+			return err
+		}
+	}
+	for _, p := range []string{"incoming/" + name, "staging/" + name, dir + "play.mp4", dir + "cover.jpg"} {
+		if _, e := v.store.Object.Delete(ctx, p); e != nil && !cos.IsNotFoundError(e) {
+			return e
+		}
+	}
+	return nil
 }
 func (v *Tencent) Playback(p, cover string, now time.Time) (Playback, error) {
-	expiry := now.Add(5 * time.Minute)
-	n := rand.Text()
-	u, e := signed(v.host, v.key, p, expiry, n)
+	m := playbackName.FindStringSubmatch(p)
+	if m == nil || cover != "videos/"+m[1]+"/cover.jpg" {
+		return Playback{}, ErrConfiguration
+	}
+	const ttl = 5 * time.Minute
+	sign := func(path string) (string, error) {
+		u, e := v.delivery.Object.GetPresignedURL(context.Background(), http.MethodGet, path, v.id, v.secret, ttl, nil, true)
+		if e != nil {
+			return "", e
+		}
+		return u.String(), nil
+	}
+	u, e := sign(p)
 	if e != nil {
 		return Playback{}, e
 	}
-	c := ""
-	if cover != "" {
-		c, e = signed(v.host, v.key, cover, expiry, n)
-		if e != nil {
-			return Playback{}, e
-		}
+	c, e := sign(cover)
+	if e != nil {
+		return Playback{}, e
 	}
-	return Playback{URL: u, Cover: c, Expires: expiry.Unix()}, nil
+	return Playback{URL: u, Cover: c, Expires: now.Add(ttl).Unix()}, nil
 }

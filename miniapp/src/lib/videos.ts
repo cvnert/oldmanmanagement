@@ -20,10 +20,12 @@ export type VideoList = {
   maxBytes: number;
   maxSeconds: number;
 };
-export type Playback = { url: string; cover: string; expires: number };
+export type Playback = { hls?: string; url: string; cover: string; expires: number };
 export type UploadTicket = {
   id: number;
   upload: {
+    uploadId?: string;
+    domain?: string;
     bucket: string;
     region: string;
     key: string;
@@ -66,6 +68,7 @@ export function playback(videoID: number): Promise<Playback> {
 export function uploadFile(
   ticket: UploadTicket,
   file: string | File,
+  size: number,
   progress: (n: number) => void,
 ) {
   const u = ticket.upload;
@@ -75,7 +78,9 @@ export function uploadFile(
       : require("cos-js-sdk-v5");
   const client = new COS({
     Protocol: "https:",
+    SimpleUploadMethod: "putObject",
     AutoSwitchHost: false,
+    ...(u.domain ? { Domain: u.domain } : {}),
     getAuthorization: (_: unknown, callback: Function) =>
       callback({
         TmpSecretId: u.secretId,
@@ -96,6 +101,21 @@ export function uploadFile(
         ...(process.env.TARO_ENV === "weapp"
           ? { FilePath: file }
           : { Body: file }),
+        ...(u.uploadId
+          ? {
+              UploadData: {
+                UploadId: u.uploadId,
+                PartList: Array.from(
+                  { length: Math.ceil(size / (5 * 1024 * 1024)) },
+                  (_, i) => ({
+                    PartNumber: i + 1,
+                    Uploaded: false,
+                    ETag: null,
+                  }),
+                ),
+              },
+            }
+          : {}),
         SliceSize: 5 * 1024 * 1024,
         onTaskReady: (id: string) => {
           task = id;
