@@ -140,7 +140,8 @@ export default function VideosPage() {
       back
       action={
         !fam &&
-        data?.list.enabled && (
+        data?.people.some((p) => p.id === resident) &&
+        data.list.enabled && (
           <Link onClick={() => setAdding(data)}>上传视频</Link>
         )
       }
@@ -227,6 +228,29 @@ export default function VideosPage() {
                   {v.state === "ready" && (
                     <Link
                       onClick={() => {
+                        if (v.residents?.length === 1) {
+                          const owner = v.residents[0];
+                          const action = owner.visible
+                            ? "撤回共享"
+                            : "向家属开放";
+                          confirm(
+                            action,
+                            owner.visible
+                              ? "撤回后，已绑定设备将无法再次获取播放权限。"
+                              : "请确认已预览《" +
+                                  v.title +
+                                  "》并取得出镜授权。开放后，" +
+                                  owner.name +
+                                  " 的所有有效绑定设备均可观看，无需重新扫码。",
+                          ).then((ok) => {
+                            if (ok)
+                              change("videos/" + v.id + "/visibility", "PUT", {
+                                residents: owner.visible ? [] : [owner.id],
+                                confirmed: true,
+                              });
+                          });
+                          return;
+                        }
                         setSharing(v);
                         setAudience(
                           v.residents
@@ -235,7 +259,11 @@ export default function VideosPage() {
                         );
                       }}
                     >
-                      开放范围
+                      {v.residents?.length === 1
+                        ? v.residents[0].visible
+                          ? "撤回共享"
+                          : "向家属开放"
+                        : "开放范围"}
                     </Link>
                   )}
                   {v.retry && (
@@ -396,9 +424,7 @@ function Uploader({
     [description, setDescription] = useState(""),
     [recorded, setRecorded] = useState(today()),
     [category, setCategory] = useState("八段锦");
-  const [residents, setResidents] = useState<number[]>(
-    resident ? [resident] : [],
-  );
+  const owner = data.people.find((p) => p.id === resident);
   const [file, setFile] = useState<{
     body: string | File;
     name: string;
@@ -466,7 +492,7 @@ function Uploader({
     close();
   }
   async function start() {
-    if (!file || !title.trim() || !residents.length) {
+    if (!file || !title.trim() || !owner) {
       setError("请选择视频、填写标题并关联长者");
       return;
     }
@@ -480,7 +506,7 @@ function Uploader({
           description,
           category,
           recorded,
-          residents,
+          residents: [owner.id],
           filename: file.name,
           size: file.size,
         });
@@ -550,21 +576,7 @@ function Uploader({
             >
               <View className="control">拍摄日期 · {recorded}</View>
             </Picker>
-            <Text className="field-label">关联长者</Text>
-            <CheckboxGroup
-              onChange={(e) => setResidents(e.detail.value.map(Number))}
-            >
-              {data.people.map((p) => (
-                <Label key={p.id} className="video-choice">
-                  <Checkbox
-                    value={String(p.id)}
-                    checked={residents.includes(p.id)}
-                    color="#008772"
-                  />
-                  {p.name}
-                </Label>
-              ))}
-            </CheckboxGroup>
+            <Text className="field-label">所属长者 · {owner?.name}</Text>
             <Field
               label="视频说明"
               value={description}

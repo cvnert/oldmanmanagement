@@ -144,8 +144,8 @@ try {
     .locator(".care-videos")
     .getByText("工作人员开放视频后，会显示在这里")
     .waitFor();
-  await page.getByRole("button", { name: "开放范围" }).click();
-  await page.getByRole("dialog").getByLabel("视频甲", { exact: true }).check();
+  await page.getByRole("button", { name: "向家属开放" }).click();
+  await page.getByRole("dialog").getByText(/视频甲.*所有有效绑定设备/).waitFor();
   const publish = page
     .getByRole("dialog")
     .getByRole("button", { name: "确认开放" });

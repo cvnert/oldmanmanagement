@@ -143,12 +143,14 @@ func TestVideosPermissionsAndLifecycle(t *testing.T) {
 		}
 		return out.ID
 	}
-	create([]int{f.first, f.third}, "anyi_session=video-admin", 404)
+	create([]int{f.first, f.second}, "anyi_session=video-admin", 400)
+	create(nil, "anyi_session=video-admin", 400)
+	create([]int{f.third}, "anyi_session=video-admin", 404)
 	create([]int{f.second}, "anyi_session=video-worker", 404)
 	if f.provider.apply != 0 {
 		t.Fatal("unauthorized upload called cloud")
 	}
-	id := create([]int{f.first, f.second}, "anyi_session=video-admin", 200)
+	id := create([]int{f.first}, "anyi_session=video-admin", 200)
 	f.family(t, 0, "videoPlayback", id, 404)
 	f.call(t, "POST", fmt.Sprintf("/api/videos/%d/playback", id), "anyi_session=video-worker", f.site, nil, 404)
 	visibility := fmt.Sprintf("/api/videos/%d/visibility", id)
@@ -177,6 +179,18 @@ func TestVideosPermissionsAndLifecycle(t *testing.T) {
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.first}}, 409)
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.third}, "confirmed": true}, 400)
 	f.call(t, "PUT", visibility, "anyi_session=video-admin", f.site, map[string]any{"residents": []int{f.first}, "confirmed": true}, 200)
+	f.family(t, 0, "videoPlayback", id, 200)
+	if _, e := f.tx.Exec(ctx, `INSERT INTO community.devices(resident,label,secret,paired,expires) VALUES($1,'第二位家属',$2,true,now()+interval '1 day')`, f.first, digest("second-device")); e != nil {
+		t.Fatal(e)
+	}
+	second := func(status int) {
+		f.call(t, "POST", "/api/family", fmt.Sprintf("anyi_device_%d=second-device", f.first), 0, map[string]any{"token": "video-token-0", "mode": "videoPlayback", "videoID": id}, status)
+	}
+	second(200)
+	if _, e := f.tx.Exec(ctx, "DELETE FROM community.devices WHERE secret=$1", digest("second-device")); e != nil {
+		t.Fatal(e)
+	}
+	second(401)
 	f.family(t, 0, "videoPlayback", id, 200)
 	f.family(t, 1, "videoPlayback", id, 404)
 	f.family(t, 2, "videoPlayback", id, 404)
@@ -210,8 +224,7 @@ func TestVideosPermissionsAndLifecycle(t *testing.T) {
 		t.Fatal("cloud media not deleted")
 	}
 	f.call(t, "POST", fmt.Sprintf("/api/videos/%d/playback", id), "anyi_session=video-admin", f.site, nil, 404)
-	// Assigned caregivers can upload their own resident, but not group videos
-	// containing unassigned residents.
+	// Assigned caregivers can upload for their own resident.
 	id = create([]int{f.first}, "anyi_session=video-worker", 200)
 	_, err = f.tx.Exec(ctx, "UPDATE community.videos SET upload_expires=now()-interval '1 second' WHERE id=$1", id)
 	if err != nil {

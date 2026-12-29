@@ -129,7 +129,7 @@ func (s server) createVideo(w http.ResponseWriter, r *http.Request) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(in.Filename), "."))
 	maxBytes, _ := s.media.Limits()
 	_, dateErr := time.Parse("2006-01-02", in.Recorded)
-	if in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 || dateErr != nil || in.Size <= 0 || in.Size > maxBytes || len(in.Residents) == 0 || len(in.Residents) > 50 || (ext != "mp4" && ext != "mov" && ext != "m4v" && ext != "webm") {
+	if in.Title == "" || utf8.RuneCountInString(in.Title) > 80 || utf8.RuneCountInString(in.Description) > 500 || dateErr != nil || in.Size <= 0 || in.Size > maxBytes || (ext != "mp4" && ext != "mov" && ext != "m4v" && ext != "webm") {
 		fail(w, 400, "请填写标题、拍摄日期和长者，选择符合大小限制的 MP4、MOV、M4V 或 WebM 视频")
 		return
 	}
@@ -142,21 +142,18 @@ func (s server) createVideo(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p := s.scope()
-	seen := map[int]bool{}
-	for _, id := range in.Residents {
-		if id <= 0 || seen[id] {
-			fail(w, 400, "请检查关联长者")
-			return
-		}
-		seen[id] = true
-		var ok bool
-		if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM community.residents r WHERE `+safetyAccess+` AND r.id=$3)`, p.Site, p.Worker, id).Scan(&ok); err != nil {
-			dbError(w, err)
-			return
-		} else if !ok {
-			fail(w, 404, "长者不在可管理范围内")
-			return
-		}
+	if len(in.Residents) != 1 || in.Residents[0] <= 0 {
+		fail(w, 400, "每条视频只能关联一位长者")
+		return
+	}
+	resident := in.Residents[0]
+	var ok bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM community.residents r WHERE `+safetyAccess+` AND r.id=$3)`, p.Site, p.Worker, resident).Scan(&ok); err != nil {
+		dbError(w, err)
+		return
+	} else if !ok {
+		fail(w, 404, "长者不在可管理范围内")
+		return
 	}
 	// Serialize quota checks per account, including requests arriving concurrently.
 	var account int
@@ -191,11 +188,9 @@ func (s server) createVideo(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
-	for _, resident := range in.Residents {
-		if _, err = s.db.Exec(ctx, `INSERT INTO community.video_residents(video,resident,site) VALUES($1,$2,$3)`, id, resident, p.Site); err != nil {
-			dbError(w, err)
-			return
-		}
+	if _, err = s.db.Exec(ctx, `INSERT INTO community.video_residents(video,resident,site) VALUES($1,$2,$3)`, id, resident, p.Site); err != nil {
+		dbError(w, err)
+		return
 	}
 	send(w, map[string]any{"id": id, "upload": upload})
 }

@@ -26,7 +26,7 @@ const states = {
   deleting: "删除中",
 };
 const day = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-export default function Videos({ person, people = [], token, onLock }) {
+export default function Videos({ person, token, onLock }) {
   const family = !!token;
   const [data, setData] = useState();
   const [error, setError] = useState("");
@@ -201,7 +201,11 @@ export default function Videos({ person, people = [], token, onLock }) {
                       disabled={v.state !== "ready"}
                       onClick={() => setSharing(v)}
                     >
-                      开放范围
+                      {v.residents.length === 1
+                        ? v.residents[0].visible
+                          ? "撤回共享"
+                          : "向家属开放"
+                        : "开放范围"}
                     </Button>
                     {v.retry && (
                       <Button
@@ -250,7 +254,6 @@ export default function Videos({ person, people = [], token, onLock }) {
       {adding && (
         <UploadVideo
           person={person}
-          people={people}
           limits={data}
           close={() => {
             setAdding(false);
@@ -290,14 +293,19 @@ export default function Videos({ person, people = [], token, onLock }) {
 }
 
 function Sharing({ video, busy, save, close }) {
+  const single = video.residents.length === 1 ? video.residents[0] : null;
   const [ids, setIds] = useState(
-    video.residents.filter((r) => r.visible).map((r) => r.id),
+    single
+      ? single.visible
+        ? []
+        : [single.id]
+      : video.residents.filter((r) => r.visible).map((r) => r.id),
   );
   const [confirmed, confirm] = useState(false);
   return (
     <Modal
       open
-      title="向对应家属开放"
+      title={single?.visible ? "撤回共享" : "向家属开放"}
       onCancel={close}
       onOk={() => save(ids)}
       confirmLoading={busy}
@@ -305,15 +313,31 @@ function Sharing({ video, busy, save, close }) {
       cancelText="取消"
       okButtonProps={{ disabled: ids.length > 0 && !confirmed }}
     >
-      <p>只有选中长者的有效绑定设备可以观看。</p>
-      <Checkbox.Group
-        value={ids}
-        onChange={setIds}
-        options={video.residents.map((r) => ({ label: r.name, value: r.id }))}
-      />
-      <p className="video-hint">
-        集体视频会显示完整画面，请核对所有出镜者的共享意愿。
-      </p>
+      {single ? (
+        <p>
+          《{video.title}》
+          {single.visible
+            ? "撤回后，已绑定设备将无法再次获取播放权限。"
+            : "开放后，" +
+              single.name +
+              " 的所有有效绑定设备均可观看，无需重新扫码。"}
+        </p>
+      ) : (
+        <>
+          <p>只有选中长者的有效绑定设备可以观看。</p>
+          <Checkbox.Group
+            value={ids}
+            onChange={setIds}
+            options={video.residents.map((r) => ({
+              label: r.name,
+              value: r.id,
+            }))}
+          />
+          <p className="video-hint">
+            集体视频会显示完整画面，请核对所有出镜者的共享意愿。
+          </p>
+        </>
+      )}
       {!!ids.length && (
         <Checkbox
           checked={confirmed}
@@ -326,7 +350,7 @@ function Sharing({ video, busy, save, close }) {
   );
 }
 
-function UploadVideo({ person, people, limits, close }) {
+function UploadVideo({ person, limits, close }) {
   const [form] = Form.useForm();
   const [file, setFile] = useState();
   const [progress, setProgress] = useState(0);
@@ -365,6 +389,7 @@ function UploadVideo({ person, people, limits, close }) {
       if (!ticket || ticket.upload.expires <= Date.now() / 1000 + 60) {
         ticket = await api("videos", "POST", {
           ...values,
+          residents: [person.id],
           filename: file.name,
           size: file.size,
         });
@@ -439,7 +464,6 @@ function UploadVideo({ person, people, limits, close }) {
           title: "八段锦练习",
           category: "八段锦",
           recorded: day(),
-          residents: [person.id],
         }}
         onFinish={upload}
         disabled={busy || !!job.current.ticket}
@@ -475,16 +499,8 @@ function UploadVideo({ person, people, limits, close }) {
         >
           <Input type="date" />
         </Form.Item>
-        <Form.Item
-          name="residents"
-          label="关联长者"
-          rules={[{ required: true, type: "array", min: 1 }]}
-        >
-          <Select
-            mode="multiple"
-            optionFilterProp="label"
-            options={people.map((p) => ({ value: p.id, label: p.name }))}
-          />
+        <Form.Item label="所属长者">
+          <strong>{person.name}</strong> · {person.area}
         </Form.Item>
         <Form.Item name="description" label="视频说明">
           <Input.TextArea rows={2} maxLength={500} showCount />
